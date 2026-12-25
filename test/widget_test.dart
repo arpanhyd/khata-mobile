@@ -13,6 +13,7 @@ import 'package:khata_mobile/services/sms_tx_parser.dart';
 import 'package:khata_mobile/widgets/budget_dialogs.dart';
 import 'package:khata_mobile/widgets/khata_logo.dart';
 import 'package:khata_mobile/widgets/launch_splash.dart';
+import 'package:khata_mobile/widgets/liquid_nav_dock.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 KhataStore _makeTestStoreWithSample() {
@@ -1070,6 +1071,45 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Family Budgets'), findsOneWidget);
+    });
+  });
+
+  group('Liquid Glass Sliding Dock & Narrow Phone Layout', () {
+    testWidgets(
+        'AppShell fits 360px phone cleanly and LiquidNavDock scrubs tabs',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = KhataStore();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildKhataTheme(Brightness.dark),
+          home: AppShell(store: store),
+        ),
+      );
+      await tester.pump();
+
+      // Tap Trips tab on bottom dock -> droplet glides and switches to TripsScreen
+      await tester.tap(find.byIcon(Icons.flight_takeoff_rounded));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpAndSettle();
+      expect(find.text('Trips & Splits'), findsOneWidget);
+
+      // Horizontal drag across bottom dock back toward Home tab
+      final dockIcon = find.descendant(
+        of: find.byType(LiquidNavDock),
+        matching: find.byIcon(Icons.flight_takeoff_rounded),
+      );
+      final dockRect = tester.getRect(dockIcon);
+      await tester.dragFrom(
+        dockRect.center,
+        const Offset(-160, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Me'), findsOneWidget);
     });
   });
 }

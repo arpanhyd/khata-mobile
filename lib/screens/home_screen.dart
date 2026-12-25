@@ -9,6 +9,7 @@ import '../widgets/budget_ring.dart';
 import '../widgets/expense_row.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/khata_logo.dart';
+import '../widgets/liquid_nav_dock.dart';
 import '../widgets/liquid_tap.dart';
 import '../widgets/odometer_text.dart';
 import '../widgets/trip_dialogs.dart';
@@ -128,53 +129,32 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
 
-                  // 3-tab Space Switcher Pill (Me | Family | Trips ▾)
+                  // 3-tab Liquid Glass Space Switcher Pill (Me | Family | Trips ▾)
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerRight,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: kc.surfaceTonal,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _spaceTab(
-                                SpaceType.personal,
-                                'Me',
-                                kc,
-                                onTap: () =>
-                                    store.setActiveSpace(SpaceType.personal),
-                              ),
-                              _spaceTab(
-                                SpaceType.family,
-                                'Family',
-                                kc,
-                                onTap: () =>
-                                    store.setActiveSpace(SpaceType.family),
-                              ),
-                              _spaceTab(
-                                SpaceType.trip,
-                                'Trips',
-                                kc,
-                                showDropdownArrow: true,
-                                onTap: () {
-                                  if (store.trips.isEmpty) {
-                                    showCreateTripDialog(context, store);
-                                  } else if (store.activeSpace !=
-                                      SpaceType.trip) {
-                                    store.setActiveSpace(SpaceType.trip);
-                                  } else {
-                                    _openTripSelector(context);
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 186),
+                        child: LiquidSpaceSwitcher(
+                          activeIndex: space.index,
+                          labels: const ['Me', 'Family', 'Trips'],
+                          showArrowAt: 2,
+                          onTapIndex: (idx) {
+                            switch (idx) {
+                              case 0:
+                                store.setActiveSpace(SpaceType.personal);
+                              case 1:
+                                store.setActiveSpace(SpaceType.family);
+                              case 2:
+                                if (store.trips.isEmpty) {
+                                  showCreateTripDialog(context, store);
+                                } else if (store.activeSpace != SpaceType.trip) {
+                                  store.setActiveSpace(SpaceType.trip);
+                                } else {
+                                  _openTripSelector(context);
+                                }
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -583,62 +563,6 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _spaceTab(
-    SpaceType type,
-    String label,
-    KhataColors kc, {
-    required VoidCallback onTap,
-    bool showDropdownArrow = false,
-  }) {
-    final active = store.activeSpace == type;
-    return LiquidTap(
-      borderRadius: BorderRadius.circular(999),
-      pressScale: 0.94,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: active ? kc.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: active
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.07),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: active ? kc.ink : kc.inkMuted,
-              ),
-            ),
-            if (showDropdownArrow) ...[
-              const SizedBox(width: 2),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 14,
-                color: active ? kc.primary : kc.inkMuted,
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

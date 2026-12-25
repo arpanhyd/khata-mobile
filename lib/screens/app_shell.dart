@@ -12,7 +12,7 @@ import '../services/sms_tx_parser.dart';
 import '../widgets/add_expense_sheet.dart';
 import '../widgets/ambient_background.dart';
 import '../widgets/flying_pill.dart';
-import '../widgets/glass_surface.dart';
+import '../widgets/liquid_nav_dock.dart';
 import '../widgets/liquid_tap.dart';
 import '../widgets/smart_entry_sheet.dart';
 import 'family_screen.dart';
@@ -329,73 +329,34 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ),
               ),
 
-              // Floating Frosted Bottom Navigation Dock (lightweight frosted decoration for 120Hz)
+              // Liquid Glass Bottom Navigation Dock with sliding/stretching droplet
               Positioned(
                 left: 14,
                 right: 14,
                 bottom: 14 + MediaQuery.paddingOf(context).bottom,
-                child: GlassSurface(
-                  useBlur: false,
-                  borderRadius: BorderRadius.circular(28),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      _navItem(0, Icons.home_rounded, 'Home', kc),
-                      _navItem(1, Icons.group_rounded, 'Family', kc),
-                      _navItem(2, Icons.flight_takeoff_rounded, 'Trips', kc),
-                      _navItem(3, Icons.settings_rounded, 'Settings', kc),
-                    ],
-                  ),
+                child: LiquidNavDock(
+                  currentIndex: _tabIndex,
+                  items: const [
+                    LiquidNavItem(icon: Icons.home_rounded, label: 'Home'),
+                    LiquidNavItem(icon: Icons.group_rounded, label: 'Family'),
+                    LiquidNavItem(
+                      icon: Icons.flight_takeoff_rounded,
+                      label: 'Trips',
+                    ),
+                    LiquidNavItem(
+                      icon: Icons.settings_rounded,
+                      label: 'Settings',
+                    ),
+                  ],
+                  onChanged: (idx) {
+                    if (_tabIndex != idx) setState(() => _tabIndex = idx);
+                  },
                 ),
               ),
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _navItem(int index, IconData icon, String label, KhataColors kc) {
-    final active = _tabIndex == index;
-    return Expanded(
-      child: LiquidTap(
-        borderRadius: BorderRadius.circular(22),
-        pressScale: 0.94,
-        onTap: () => setState(() => _tabIndex = index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 130),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: active ? kc.primarySoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 22,
-                color: active ? kc.primary : kc.inkMuted,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                  color: active ? kc.primary : kc.inkMuted,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
