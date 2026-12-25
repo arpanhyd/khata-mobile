@@ -6,6 +6,7 @@ import 'package:khata_mobile/core/theme.dart';
 import 'package:khata_mobile/data/khata_store.dart';
 import 'package:khata_mobile/models/models.dart';
 import 'package:khata_mobile/screens/app_shell.dart';
+import 'package:khata_mobile/services/app_updater.dart';
 import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
 
@@ -535,6 +536,78 @@ void main() {
       expect((gap2 - gap3).abs(), lessThan(2.0));
       expect(homeBox.center.dx, greaterThan(55.0));
       expect(settingsBox.center.dx, greaterThan(340.0));
+    });
+  });
+
+  group('AppUpdater & SemVer', () {
+    test('compareSemVer handles v prefixes, build metadata, and double digits', () {
+      expect(compareSemVer('v1.2.0', '1.1.1'), greaterThan(0));
+      expect(compareSemVer('v1.10.0', 'v1.2.9'), greaterThan(0));
+      expect(compareSemVer('1.2.0+2', 'v1.2.0'), 0);
+      expect(compareSemVer('1.1.1', 'v1.2.0'), lessThan(0));
+    });
+
+    test('parses latest release and APK download URL when update is available',
+        () async {
+      final updater = AppUpdater(
+        httpGet: (_) async => (
+          statusCode: 200,
+          body: jsonEncode({
+            'tag_name': 'v1.3.0',
+            'html_url': 'https://github.com/arpanhyd/khata-mobile/releases/tag/v1.3.0',
+            'body': 'Added faster splits and auto-update.',
+            'assets': [
+              {
+                'name': 'Khata-v1.3.0.apk',
+                'browser_download_url':
+                    'https://github.com/arpanhyd/khata-mobile/releases/download/v1.3.0/Khata-v1.3.0.apk',
+                'size': 54525952,
+              },
+            ],
+          }),
+        ),
+      );
+
+      final info = await updater.checkForUpdate(currentVersion: '1.2.0');
+      expect(info, isNotNull);
+      expect(info!.hasUpdate, isTrue);
+      expect(info.latestVersion, '1.3.0');
+      expect(
+        info.apkDownloadUrl,
+        'https://github.com/arpanhyd/khata-mobile/releases/download/v1.3.0/Khata-v1.3.0.apk',
+      );
+      expect(formatApkSize(info.apkSizeBytes!), '52.0 MB');
+    });
+
+    test('reports no update when installed version matches or exceeds release',
+        () async {
+      final updater = AppUpdater(
+        httpGet: (_) async => (
+          statusCode: 200,
+          body: jsonEncode({
+            'tag_name': 'v1.2.0',
+            'html_url': 'https://github.com/arpanhyd/khata-mobile/releases/tag/v1.2.0',
+            'assets': [],
+          }),
+        ),
+      );
+
+      final info = await updater.checkForUpdate(currentVersion: '1.2.0');
+      expect(info, isNotNull);
+      expect(info!.hasUpdate, isFalse);
+      expect(info.apkDownloadUrl, isNull);
+    });
+
+    test('returns null cleanly when offline or GitHub returns error', () async {
+      final errUpdater = AppUpdater(
+        httpGet: (_) async => (statusCode: 404, body: '{}'),
+      );
+      expect(await errUpdater.checkForUpdate(), isNull);
+
+      final offlineUpdater = AppUpdater(
+        httpGet: (_) async => throw Exception('No network'),
+      );
+      expect(await offlineUpdater.checkForUpdate(), isNull);
     });
   });
 }

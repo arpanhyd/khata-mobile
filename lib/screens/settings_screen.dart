@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
+import '../services/app_updater.dart';
 import '../services/gemini_brain.dart';
 import '../widgets/gemini_key_dialog.dart';
 import '../widgets/liquid_tap.dart';
@@ -287,6 +288,32 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
+          _UpdateCheckTile(kc: kc),
+          const SizedBox(height: 10),
+
+          _tile(
+            kc: kc,
+            icon: Icons.autorenew_rounded,
+            title: 'Auto-update via Obtainium',
+            subtitle: 'Copy https://github.com/$kKhataGitHubRepo',
+            onTap: () async {
+              await Clipboard.setData(
+                const ClipboardData(
+                  text: 'https://github.com/$kKhataGitHubRepo',
+                ),
+              );
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'GitHub repo URL copied! Paste into Obtainium for automatic APK updates.',
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
           _tile(
             kc: kc,
             icon: Icons.delete_sweep_rounded,
@@ -303,7 +330,7 @@ class SettingsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Khata Mobile v1.1',
+                  'Khata Mobile v$kKhataAppVersion',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -459,6 +486,115 @@ class _EditPersonalBudgetDialogState extends State<_EditPersonalBudgetDialog> {
           child: const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+class _UpdateCheckTile extends StatefulWidget {
+  const _UpdateCheckTile({required this.kc});
+
+  final KhataColors kc;
+
+  @override
+  State<_UpdateCheckTile> createState() => _UpdateCheckTileState();
+}
+
+class _UpdateCheckTileState extends State<_UpdateCheckTile> {
+  bool _checking = false;
+
+  Future<void> _runCheck() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final info = await AppUpdater().checkForUpdate();
+    if (!mounted) return;
+    setState(() => _checking = false);
+
+    if (info == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Couldn't reach GitHub — check your internet connection."),
+        ),
+      );
+      return;
+    }
+
+    if (info.hasUpdate) {
+      await showAppUpdateDialog(context, info);
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text("You're on the latest version (v$kKhataAppVersion)."),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = widget.kc;
+    return LiquidTap(
+      borderRadius: BorderRadius.circular(20),
+      pressScale: 0.98,
+      onTap: _runCheck,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        decoration: BoxDecoration(
+          color: kc.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: kc.surfaceBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: kc.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                Icons.system_update_rounded,
+                color: kc.primary,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Check for updates',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: kc.ink,
+                    ),
+                  ),
+                  Text(
+                    _checking
+                        ? 'Checking GitHub Releases…'
+                        : 'Installed v$kKhataAppVersion · Tap to check',
+                    style: TextStyle(fontSize: 12.5, color: kc.inkMuted),
+                  ),
+                ],
+              ),
+            ),
+            if (_checking)
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: kc.primary,
+                ),
+              )
+            else
+              Icon(Icons.chevron_right_rounded, color: kc.inkMuted),
+          ],
+        ),
+      ),
     );
   }
 }

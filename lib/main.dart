@@ -8,13 +8,18 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final store = KhataStore()..init();
-  runApp(KhataApp(store: store));
+  runApp(KhataApp(store: store, enableUpdateCheck: true));
 }
 
 class KhataApp extends StatelessWidget {
-  const KhataApp({super.key, required this.store});
+  const KhataApp({
+    super.key,
+    required this.store,
+    this.enableUpdateCheck = false,
+  });
 
   final KhataStore store;
+  final bool enableUpdateCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +32,7 @@ class KhataApp extends StatelessWidget {
           themeMode: store.themeMode,
           theme: buildKhataTheme(Brightness.light, store.themePalette),
           darkTheme: buildKhataTheme(Brightness.dark, store.themePalette),
-          home: AppShell(store: store),
+          home: AppShell(store: store, enableUpdateCheck: enableUpdateCheck),
         );
       },
     );

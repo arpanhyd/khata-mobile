@@ -5,6 +5,7 @@ import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
+import '../services/app_updater.dart';
 import '../widgets/add_expense_sheet.dart';
 import '../widgets/ambient_background.dart';
 import '../widgets/flying_pill.dart';
@@ -17,9 +18,14 @@ import 'settings_screen.dart';
 import 'trips_screen.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.store});
+  const AppShell({
+    super.key,
+    required this.store,
+    this.enableUpdateCheck = false,
+  });
 
   final KhataStore store;
+  final bool enableUpdateCheck;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -37,6 +43,22 @@ class _AppShellState extends State<AppShell> {
   bool _sheetOpen = false;
   bool _isScrolling = false;
   Timer? _scrollIdleTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enableUpdateCheck) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkForUpdatesOnLaunch();
+      });
+    }
+  }
+
+  Future<void> _checkForUpdatesOnLaunch() async {
+    final info = await AppUpdater().checkForUpdate();
+    if (!mounted || info == null || !info.hasUpdate) return;
+    await showAppUpdateDialog(context, info);
+  }
 
   @override
   void dispose() {
