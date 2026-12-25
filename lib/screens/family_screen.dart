@@ -15,86 +15,22 @@ class FamilyScreen extends StatelessWidget {
 
   void _editCategoryBudget(BuildContext context, ExpenseCategory cat) {
     final current = store.familyBudgetsPaise[cat] ?? 500000;
-    final ctrl = TextEditingController(text: (current ~/ 100).toString());
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final kc = ctx.khata;
-        return AlertDialog(
-          backgroundColor: kc.surface,
-          title: Text('${cat.label} budget'),
-          content: TextField(
-            controller: ctrl,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: const InputDecoration(
-              prefixText: '₹ ',
-              labelText: 'Monthly limit',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kc.primary,
-                foregroundColor: kc.primaryFg,
-              ),
-              onPressed: () {
-                final paise = parseRupeesToPaise(ctrl.text);
-                if (paise > 0) {
-                  store.updateFamilyCategoryBudget(cat, paise);
-                }
-                Navigator.pop(ctx);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _EditCategoryBudgetDialog(
+        category: cat,
+        initialRupees: (current ~/ 100).toString(),
+        onSave: (paise) => store.updateFamilyCategoryBudget(cat, paise),
+      ),
     );
   }
 
   void _addMemberDialog(BuildContext context) {
-    final ctrl = TextEditingController();
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final kc = ctx.khata;
-        return AlertDialog(
-          backgroundColor: kc.surface,
-          title: const Text('Add family member'),
-          content: TextField(
-            controller: ctrl,
-            textCapitalization: TextCapitalization.words,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'e.g. Didi, Grandpa',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kc.primary,
-                foregroundColor: kc.primaryFg,
-              ),
-              onPressed: () {
-                store.addFamilyMember(ctrl.text);
-                Navigator.pop(ctx);
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _AddMemberDialog(
+        onAdd: store.addFamilyMember,
+      ),
     );
   }
 
@@ -140,6 +76,7 @@ class FamilyScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               FilledButton.tonalIcon(
                 style: FilledButton.styleFrom(
                   backgroundColor: kc.surface,
@@ -153,8 +90,9 @@ class FamilyScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Hero Summary Glass Card
+          // Hero Summary Card (lightweight translucent frosted decoration inside ListView)
           GlassSurface(
+            useBlur: false,
             borderRadius: BorderRadius.circular(30),
             padding: const EdgeInsets.all(20),
             child: Row(
@@ -172,12 +110,16 @@ class FamilyScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      OdometerText(
-                        text: formatINR(familyTotal),
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          color: kc.ink,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: OdometerText(
+                          text: formatINR(familyTotal),
+                          style: TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            color: kc.ink,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -192,6 +134,7 @@ class FamilyScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(width: 12),
                 BudgetRing(percent: pct, size: 80),
               ],
             ),
@@ -239,6 +182,8 @@ class FamilyScreen extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         formatINR(entry.value),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -257,13 +202,17 @@ class FamilyScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'CATEGORY BUDGETS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.7,
-                  color: kc.inkSubtle,
+              Expanded(
+                child: Text(
+                  'CATEGORY BUDGETS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: kc.inkSubtle,
+                  ),
                 ),
               ),
               Text(
@@ -322,6 +271,8 @@ class FamilyScreen extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 cat.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
@@ -329,6 +280,7 @@ class FamilyScreen extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               '${formatINR(spent)} / ${formatINR(limit)}',
                               style: TextStyle(
@@ -361,6 +313,129 @@ class FamilyScreen extends StatelessWidget {
           }),
         ],
       ),
+    );
+  }
+}
+
+class _EditCategoryBudgetDialog extends StatefulWidget {
+  const _EditCategoryBudgetDialog({
+    required this.category,
+    required this.initialRupees,
+    required this.onSave,
+  });
+
+  final ExpenseCategory category;
+  final String initialRupees;
+  final ValueChanged<int> onSave;
+
+  @override
+  State<_EditCategoryBudgetDialog> createState() =>
+      _EditCategoryBudgetDialogState();
+}
+
+class _EditCategoryBudgetDialogState extends State<_EditCategoryBudgetDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialRupees);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = context.khata;
+    return AlertDialog(
+      backgroundColor: kc.surface,
+      title: Text('${widget.category.label} budget'),
+      content: TextField(
+        controller: _ctrl,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+        decoration: const InputDecoration(
+          prefixText: '₹ ',
+          labelText: 'Monthly limit',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kc.primary,
+            foregroundColor: kc.primaryFg,
+          ),
+          onPressed: () {
+            final paise = parseRupeesToPaise(_ctrl.text);
+            if (paise > 0) widget.onSave(paise);
+            Navigator.pop(context);
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddMemberDialog extends StatefulWidget {
+  const _AddMemberDialog({required this.onAdd});
+
+  final ValueChanged<String> onAdd;
+
+  @override
+  State<_AddMemberDialog> createState() => _AddMemberDialogState();
+}
+
+class _AddMemberDialogState extends State<_AddMemberDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = context.khata;
+    return AlertDialog(
+      backgroundColor: kc.surface,
+      title: const Text('Add family member'),
+      content: TextField(
+        controller: _ctrl,
+        textCapitalization: TextCapitalization.words,
+        autofocus: true,
+        decoration: const InputDecoration(
+          hintText: 'e.g. Didi, Grandpa',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kc.primary,
+            foregroundColor: kc.primaryFg,
+          ),
+          onPressed: () {
+            widget.onAdd(_ctrl.text);
+            Navigator.pop(context);
+          },
+          child: const Text('Add'),
+        ),
+      ],
     );
   }
 }

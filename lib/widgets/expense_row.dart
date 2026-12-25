@@ -96,7 +96,7 @@ class ExpenseRow extends StatelessWidget {
           },
           onDismissed: (_) => onDelete(),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 520),
+            duration: const Duration(milliseconds: 280),
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
               color: highlighted ? kc.primarySoft : kc.surface,

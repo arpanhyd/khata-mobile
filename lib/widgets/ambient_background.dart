@@ -2,11 +2,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// Slow-moving gradient orbs positioned behind frosted glass surfaces so the
-/// translucent blur feels warm, alive, and dimensional. Automatically pauses
-/// when the device requests reduced motion.
+/// Slow-moving gradient orbs positioned behind frosted glass surfaces.
+/// Wrapped in a [RepaintBoundary] and automatically pauses when [paused] is true
+/// (e.g. while modal sheets are open or lists are scrolling) or when reduced
+/// motion is enabled, preventing expensive per-frame BackdropFilter re-blurs.
 class AmbientBackground extends StatefulWidget {
-  const AmbientBackground({super.key});
+  const AmbientBackground({super.key, this.paused = false});
+
+  final bool paused;
 
   @override
   State<AmbientBackground> createState() => _AmbientBackgroundState();
@@ -21,18 +24,31 @@ class _AmbientBackgroundState extends State<AmbientBackground>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 22),
-    )..repeat(reverse: true);
+      duration: const Duration(seconds: 26),
+    );
+  }
+
+  void _syncPlayback() {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final shouldPause = disableAnimations || widget.paused;
+    if (shouldPause && _controller.isAnimating) {
+      _controller.stop(canceled: false);
+    } else if (!shouldPause && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    if (disableAnimations && _controller.isAnimating) {
-      _controller.stop();
-    } else if (!disableAnimations && !_controller.isAnimating) {
-      _controller.repeat(reverse: true);
+    _syncPlayback();
+  }
+
+  @override
+  void didUpdateWidget(covariant AmbientBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.paused != widget.paused) {
+      _syncPlayback();
     }
   }
 

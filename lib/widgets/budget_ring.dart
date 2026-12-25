@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
 /// Animated circular budget progress ring that shifts from primary emerald
-/// to warm saffron (>=80%) to coral red (>=100%).
+/// to warm saffron (>=80%) to coral red (>=100%). Wrapped in a [RepaintBoundary].
 class BudgetRing extends StatelessWidget {
   const BudgetRing({
     super.key,
@@ -27,54 +27,56 @@ class BudgetRing extends StatelessWidget {
             ? kc.warm
             : kc.primary;
 
-    return Semantics(
-      label: '$percent percent of budget used',
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: clampedFraction),
-          duration: reduced
-              ? Duration.zero
-              : const Duration(milliseconds: 680),
-          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-          builder: (context, progress, _) {
-            return CustomPaint(
-              painter: _RingPainter(
-                progress: progress,
-                trackColor: kc.ringTrack,
-                progressColor: color,
-                strokeWidth: strokeWidth,
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$percent%',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: kc.ink,
-                        height: 1.0,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'USED',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.7,
-                        color: kc.inkSubtle,
-                      ),
-                    ),
-                  ],
+    return RepaintBoundary(
+      child: Semantics(
+        label: '$percent percent of budget used',
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: clampedFraction),
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+            builder: (context, progress, _) {
+              return CustomPaint(
+                painter: _RingPainter(
+                  progress: progress,
+                  trackColor: kc.ringTrack,
+                  progressColor: color,
+                  strokeWidth: strokeWidth,
                 ),
-              ),
-            );
-          },
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$percent%',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: kc.ink,
+                          height: 1.0,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'USED',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                          color: kc.inkSubtle,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

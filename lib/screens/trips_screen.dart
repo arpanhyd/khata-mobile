@@ -19,143 +19,31 @@ class TripsScreen extends StatelessWidget {
   final ValueChanged<String> onJumpToTripHome;
 
   void _createTripDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final budgetCtrl = TextEditingController(text: '20000');
-    final friendsCtrl = TextEditingController();
-
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final kc = ctx.khata;
-        return AlertDialog(
-          backgroundColor: kc.surface,
-          title: const Text('New trip'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Trip name',
-                  hintText: 'e.g. Manali Weekend',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: budgetCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  prefixText: '₹ ',
-                  labelText: 'Trip budget',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: friendsCtrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Friends (comma-separated)',
-                  hintText: 'e.g. Aarav, Priya, Kabir',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kc.primary,
-                foregroundColor: kc.primaryFg,
-              ),
-              onPressed: () {
-                final name = nameCtrl.text.trim();
-                if (name.isEmpty) return;
-                final budget = parseRupeesToPaise(budgetCtrl.text);
-                final friends = friendsCtrl.text
-                    .split(',')
-                    .map((s) => s.trim())
-                    .where((s) => s.isNotEmpty)
-                    .toList();
-                store.createTrip(
-                  name: name,
-                  budgetPaise: budget > 0 ? budget : 2000000,
-                  friendNames: friends,
-                );
-                Navigator.pop(ctx);
-              },
-              child: const Text('Create'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _CreateTripDialog(
+        onCreate: (name, budget, friends) {
+          store.createTrip(
+            name: name,
+            budgetPaise: budget,
+            friendNames: friends,
+          );
+        },
+      ),
     );
   }
 
   void _addFriendDialog(BuildContext context, Trip trip) {
-    final nameCtrl = TextEditingController();
-    final upiCtrl = TextEditingController();
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final kc = ctx.khata;
-        return AlertDialog(
-          backgroundColor: kc.surface,
-          title: Text('Add friend to ${trip.name}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Friend name (no account needed)',
-                  hintText: 'e.g. Vikram',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: upiCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'UPI ID (optional)',
-                  hintText: 'e.g. vikram@okaxis',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kc.primary,
-                foregroundColor: kc.primaryFg,
-              ),
-              onPressed: () {
-                if (nameCtrl.text.trim().isEmpty) return;
-                store.addTripFriend(
-                  trip.id,
-                  name: nameCtrl.text,
-                  upiId: upiCtrl.text,
-                );
-                Navigator.pop(ctx);
-              },
-              child: const Text('Add friend'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _AddFriendDialog(
+        tripName: trip.name,
+        onAdd: (name, upi) => store.addTripFriend(
+          trip.id,
+          name: name,
+          upiId: upi,
+        ),
+      ),
     );
   }
 
@@ -199,41 +87,13 @@ class TripsScreen extends StatelessWidget {
   }
 
   void _editFriendUpiDialog(BuildContext context, Trip trip, TripMember member) {
-    final ctrl = TextEditingController(text: member.upiId);
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final kc = ctx.khata;
-        return AlertDialog(
-          backgroundColor: kc.surface,
-          title: Text('${member.name}\'s UPI ID'),
-          content: TextField(
-            controller: ctrl,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'name@okaxis / name@oksbi',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kc.primary,
-                foregroundColor: kc.primaryFg,
-              ),
-              onPressed: () {
-                store.updateTripFriendUpi(trip.id, member.id, ctrl.text);
-                Navigator.pop(ctx);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _EditFriendUpiDialog(
+        memberName: member.name,
+        initialUpi: member.upiId,
+        onSave: (upi) => store.updateTripFriendUpi(trip.id, member.id, upi),
+      ),
     );
   }
 
@@ -269,6 +129,7 @@ class TripsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               FilledButton.tonalIcon(
                 style: FilledButton.styleFrom(
                   backgroundColor: kc.surface,
@@ -301,7 +162,9 @@ class TripsScreen extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         color: active ? kc.primaryFg : kc.ink,
                       ),
-                      side: active ? BorderSide.none : BorderSide(color: kc.surfaceBorder),
+                      side: active
+                          ? BorderSide.none
+                          : BorderSide(color: kc.surfaceBorder),
                       shape: const StadiumBorder(),
                       onSelected: (_) => store.setActiveTrip(t.id),
                     ),
@@ -324,9 +187,8 @@ class TripsScreen extends StatelessWidget {
                 child: Text('No trips yet — tap + Trip to create one.'),
               ),
             )
-          else ...[
+          else
             _buildActiveTripCard(context, trip, kc),
-          ],
         ],
       ),
     );
@@ -345,8 +207,9 @@ class TripsScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Glass Trip Summary Hero
+        // Lightweight translucent Trip Summary Hero inside ListView
         GlassSurface(
+          useBlur: false,
           borderRadius: BorderRadius.circular(30),
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -357,6 +220,8 @@ class TripsScreen extends StatelessWidget {
                   Expanded(
                     child: Text(
                       trip.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
@@ -364,6 +229,7 @@ class TripsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     style: FilledButton.styleFrom(
                       backgroundColor: kc.primarySoft,
@@ -386,30 +252,38 @@ class TripsScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              OdometerText(
-                text: formatINR(total),
-                style: TextStyle(
-                  fontSize: 36,
-                  fontWeight: FontWeight.w800,
-                  color: kc.ink,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: OdometerText(
+                  text: formatINR(total),
+                  style: TextStyle(
+                    fontSize: 36,
+                    fontWeight: FontWeight.w800,
+                    color: kc.ink,
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Text(
-                    selfBal == 0
-                        ? 'All settled up!'
-                        : selfBal > 0
-                            ? 'You get back ${formatINR(selfBal)}'
-                            : 'You owe ${formatINR(-selfBal)}',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: selfBal >= 0 ? kc.primary : kc.danger,
+                  Expanded(
+                    child: Text(
+                      selfBal == 0
+                          ? 'All settled up!'
+                          : selfBal > 0
+                              ? 'You get back ${formatINR(selfBal)}'
+                              : 'You owe ${formatINR(-selfBal)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: selfBal >= 0 ? kc.primary : kc.danger,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: () => onJumpToTripHome(trip.id),
                     child: const Text('View expenses →'),
@@ -426,13 +300,17 @@ class TripsScreen extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'FRIENDS (TAP TO SET UPI)',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
-                color: kc.inkSubtle,
+            Expanded(
+              child: Text(
+                'FRIENDS (TAP TO SET UPI)',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.7,
+                  color: kc.inkSubtle,
+                ),
               ),
             ),
             TextButton.icon(
@@ -532,11 +410,13 @@ class TripsScreen extends StatelessWidget {
               children: [
                 Icon(Icons.check_circle_rounded, color: kc.wa),
                 const SizedBox(width: 10),
-                Text(
-                  'Everyone is completely settled up!',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: kc.ink,
+                Expanded(
+                  child: Text(
+                    'Everyone is completely settled up!',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: kc.ink,
+                    ),
                   ),
                 ),
               ],
@@ -576,6 +456,8 @@ class TripsScreen extends StatelessWidget {
                       children: [
                         Text(
                           '$from pays $toName',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w700,
@@ -600,6 +482,7 @@ class TripsScreen extends StatelessWidget {
                         foregroundColor: kc.primary,
                         side: BorderSide(color: kc.primary),
                         visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
                       onPressed: () =>
                           _payViaUpi(context, trip, toMember, s.amountPaise),
@@ -611,6 +494,7 @@ class TripsScreen extends StatelessWidget {
                       backgroundColor: kc.primary,
                       foregroundColor: kc.primaryFg,
                       visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
                     onPressed: () {
                       HapticFeedback.mediumImpact();
@@ -634,6 +518,244 @@ class TripsScreen extends StatelessWidget {
               ),
             );
           }),
+      ],
+    );
+  }
+}
+
+class _CreateTripDialog extends StatefulWidget {
+  const _CreateTripDialog({required this.onCreate});
+
+  final void Function(String name, int budgetPaise, List<String> friends)
+      onCreate;
+
+  @override
+  State<_CreateTripDialog> createState() => _CreateTripDialogState();
+}
+
+class _CreateTripDialogState extends State<_CreateTripDialog> {
+  final _nameCtrl = TextEditingController();
+  final _budgetCtrl = TextEditingController(text: '20000');
+  final _friendsCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _budgetCtrl.dispose();
+    _friendsCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = context.khata;
+    return AlertDialog(
+      backgroundColor: kc.surface,
+      title: const Text('New trip'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Trip name',
+                hintText: 'e.g. Manali Weekend',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _budgetCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                prefixText: '₹ ',
+                labelText: 'Trip budget',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _friendsCtrl,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Friends (comma-separated)',
+                hintText: 'e.g. Aarav, Priya, Kabir',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kc.primary,
+            foregroundColor: kc.primaryFg,
+          ),
+          onPressed: () {
+            final name = _nameCtrl.text.trim();
+            if (name.isEmpty) return;
+            final budget = parseRupeesToPaise(_budgetCtrl.text);
+            final friends = _friendsCtrl.text
+                .split(',')
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList();
+            widget.onCreate(
+              name,
+              budget > 0 ? budget : 2000000,
+              friends,
+            );
+            Navigator.pop(context);
+          },
+          child: const Text('Create'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddFriendDialog extends StatefulWidget {
+  const _AddFriendDialog({required this.tripName, required this.onAdd});
+
+  final String tripName;
+  final void Function(String name, String upi) onAdd;
+
+  @override
+  State<_AddFriendDialog> createState() => _AddFriendDialogState();
+}
+
+class _AddFriendDialogState extends State<_AddFriendDialog> {
+  final _nameCtrl = TextEditingController();
+  final _upiCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _upiCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = context.khata;
+    return AlertDialog(
+      backgroundColor: kc.surface,
+      title: Text('Add friend to ${widget.tripName}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              textCapitalization: TextCapitalization.words,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Friend name (no account needed)',
+                hintText: 'e.g. Vikram',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _upiCtrl,
+              decoration: const InputDecoration(
+                labelText: 'UPI ID (optional)',
+                hintText: 'e.g. vikram@okaxis',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kc.primary,
+            foregroundColor: kc.primaryFg,
+          ),
+          onPressed: () {
+            if (_nameCtrl.text.trim().isEmpty) return;
+            widget.onAdd(_nameCtrl.text, _upiCtrl.text);
+            Navigator.pop(context);
+          },
+          child: const Text('Add friend'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditFriendUpiDialog extends StatefulWidget {
+  const _EditFriendUpiDialog({
+    required this.memberName,
+    required this.initialUpi,
+    required this.onSave,
+  });
+
+  final String memberName;
+  final String initialUpi;
+  final ValueChanged<String> onSave;
+
+  @override
+  State<_EditFriendUpiDialog> createState() => _EditFriendUpiDialogState();
+}
+
+class _EditFriendUpiDialogState extends State<_EditFriendUpiDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialUpi);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = context.khata;
+    return AlertDialog(
+      backgroundColor: kc.surface,
+      title: Text('${widget.memberName}\'s UPI ID'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        decoration: const InputDecoration(
+          hintText: 'name@okaxis / name@oksbi',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kc.primary,
+            foregroundColor: kc.primaryFg,
+          ),
+          onPressed: () {
+            widget.onSave(_ctrl.text);
+            Navigator.pop(context);
+          },
+          child: const Text('Save'),
+        ),
       ],
     );
   }

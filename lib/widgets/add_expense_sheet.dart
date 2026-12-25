@@ -19,9 +19,9 @@ class AddExpenseResult {
   final bool isEdit;
 }
 
-/// Frosted glass Add / Edit Expense bottom sheet with rolling digit display,
-/// category icon chips, space/payer selector, trip split mode (equal/exact/percent),
-/// and large tactile number pad with ripple and haptics.
+/// Frosted glass Add / Edit Expense bottom sheet with isolated ValueNotifier
+/// keypad updates, rolling digit display, category icon chips, payer selector,
+/// inline-validated trip split editor (equal/exact/percent), and 120Hz keypad.
 class AddExpenseSheet extends StatefulWidget {
   const AddExpenseSheet({
     super.key,
@@ -43,8 +43,8 @@ class AddExpenseSheet extends StatefulWidget {
 class _AddExpenseSheetState extends State<AddExpenseSheet> {
   final _amountKey = GlobalKey();
   late final TextEditingController _noteController;
+  late final ValueNotifier<String> _rawInputNotifier;
 
-  late String _rawInput;
   late ExpenseCategory _category;
   late SpaceType _space;
   String? _tripId;
@@ -53,16 +53,19 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   late Set<String> _selectedMemberIds;
   final Map<String, int> _exactPaise = {};
   final Map<String, int> _percents = {};
+  final Map<String, TextEditingController> _percentControllers = {};
+  final Map<String, TextEditingController> _exactControllers = {};
   bool _showSplitEditor = false;
+  String? _splitError;
+  Animation<double>? _routeAnimation;
+  bool _sheetSettled = false;
 
   @override
   void initState() {
     super.initState();
     final edit = widget.editingExpense;
     if (edit != null) {
-      final rupees = edit.amountPaise ~/ 100;
-      final rem = edit.amountPaise % 100;
-      _rawInput = rem == 0 ? '$rupees' : '$rupees.${rem.toString().padLeft(2, '0')}';
+      _rawInputNotifier = ValueNotifier(_formatPaiseForInput(edit.amountPaise));
       _category = edit.category;
       _space = edit.space;
       _tripId = edit.tripId ?? widget.store.activeTripId;
@@ -71,8 +74,14 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
       _noteController = TextEditingController(text: edit.title);
       _selectedMemberIds = edit.splits.keys.toSet();
       _exactPaise.addAll(edit.splits);
+      if (edit.amountPaise > 0 && edit.splits.isNotEmpty) {
+        for (final entry in edit.splits.entries) {
+          _percents[entry.key] =
+              ((entry.value * 100) / edit.amountPaise).round();
+        }
+      }
     } else {
-      _rawInput = '0';
+      _rawInputNotifier = ValueNotifier('0');
       _category = widget.initialCategory ??
           widget.store.activeCategoryFilter ??
           ExpenseCategory.food;
@@ -82,49 +91,134 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
       _noteController = TextEditingController();
       final trip = widget.store.tripById(_tripId);
       _selectedMemberIds = trip?.members.map((m) => m.id).toSet() ?? {};
+      _syncDefaultPercents();
     }
-    _syncDefaultPercents();
+    _syncSplitControllers();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim != _routeAnimation) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+      _routeAnimation = anim;
+      if (anim == null || anim.status == AnimationStatus.completed) {
+        _sheetSettled = true;
+      } else {
+        _sheetSettled = false;
+        anim.addStatusListener(_onRouteAnimationStatus);
+      }
+    }
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    final settled = status == AnimationStatus.completed;
+    if (settled != _sheetSettled && mounted) {
+      setState(() => _sheetSettled = settled);
+    }
+  }
+
+  String _formatPaiseForInput(int paise) {
+    if (paise <= 0) return '0';
+    final rupees = paise ~/ 100;
+    final rem = paise % 100;
+    return rem == 0 ? '$rupees' : '$rupees.${rem.toString().padLeft(2, '0')}';
   }
 
   void _syncDefaultPercents() {
     final ids = _selectedMemberIds.toList();
-    if (ids.isEmpty) return;
+    _percents.clear();
+    if (ids.isEmpty) {
+      _syncPercentControllers();
+      return;
+    }
     final base = 100 ~/ ids.length;
     final rem = 100 % ids.length;
-    _percents.clear();
     for (var i = 0; i < ids.length; i++) {
       _percents[ids[i]] = base + (i < rem ? 1 : 0);
+    }
+    _syncPercentControllers();
+  }
+
+  void _syncSplitControllers() {
+    _syncPercentControllers();
+    _syncExactControllers();
+  }
+
+  void _syncPercentControllers() {
+    final trip = widget.store.tripById(_tripId);
+    final members = trip?.members ?? const <TripMember>[];
+    for (final m in members) {
+      final text = '${_percents[m.id] ?? 0}';
+      final existing = _percentControllers[m.id];
+      if (existing == null) {
+        _percentControllers[m.id] = TextEditingController(text: text);
+      } else if (existing.text != text) {
+        existing.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
+  }
+
+  void _syncExactControllers() {
+    final trip = widget.store.tripById(_tripId);
+    final members = trip?.members ?? const <TripMember>[];
+    for (final m in members) {
+      final text = _formatPaiseForInput(_exactPaise[m.id] ?? 0);
+      final existing = _exactControllers[m.id];
+      if (existing == null) {
+        _exactControllers[m.id] = TextEditingController(text: text);
+      } else if (existing.text != text) {
+        existing.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
     }
   }
 
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _noteController.dispose();
+    _rawInputNotifier.dispose();
+    for (final c in _percentControllers.values) {
+      c.dispose();
+    }
+    for (final c in _exactControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  int get _paise => parseRupeesToPaise(_rawInput);
-
   void _onKeyTap(String key) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (key == 'back') {
-        _rawInput = _rawInput.length <= 1
-            ? '0'
-            : _rawInput.substring(0, _rawInput.length - 1);
-      } else if (key == '.') {
-        if (!_rawInput.contains('.')) _rawInput += '.';
+    final current = _rawInputNotifier.value;
+    String next = current;
+    if (key == 'back') {
+      next = current.length <= 1
+          ? '0'
+          : current.substring(0, current.length - 1);
+    } else if (key == '.') {
+      if (!current.contains('.')) next = '$current.';
+    } else {
+      if (current == '0') {
+        next = key;
       } else {
-        if (_rawInput == '0') {
-          _rawInput = key;
-        } else {
-          final parts = _rawInput.split('.');
-          if (parts.length > 1 && parts[1].length >= 2) return;
-          if (parts.length == 1 && parts[0].length >= 7) return;
-          _rawInput += key;
-        }
+        final parts = current.split('.');
+        if (parts.length > 1 && parts[1].length >= 2) return;
+        if (parts.length == 1 && parts[0].length >= 7) return;
+        next = '$current$key';
       }
-    });
+    }
+    if (next != current) {
+      _rawInputNotifier.value = next;
+      if (_splitError != null) {
+        setState(() => _splitError = null);
+      }
+    }
   }
 
   List<String> _payerChoices() {
@@ -137,7 +231,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
   }
 
   void _save() {
-    final amountPaise = _paise;
+    final amountPaise = parseRupeesToPaise(_rawInputNotifier.value);
     if (amountPaise <= 0) return;
 
     Map<String, int> splits = const {};
@@ -163,11 +257,12 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
         };
         final pctSum = pctMap.values.fold(0, (a, b) => a + b);
         if (pctSum != 100) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Percentages must add up to 100% (currently $pctSum%).'),
-            ),
-          );
+          HapticFeedback.heavyImpact();
+          setState(() {
+            _showSplitEditor = true;
+            _splitError =
+                'Percentages must add up to 100% (currently $pctSum%).';
+          });
           return;
         }
         splits = splitPercentPaise(amountPaise, pctMap);
@@ -177,13 +272,12 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
         };
         final exactSum = exactMap.values.fold(0, (a, b) => a + b);
         if (exactSum != amountPaise) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Exact split (${formatINR(exactSum)}) must equal ${formatINR(amountPaise)}.',
-              ),
-            ),
-          );
+          HapticFeedback.heavyImpact();
+          setState(() {
+            _showSplitEditor = true;
+            _splitError =
+                'Exact split (${formatINR(exactSum)}) must equal ${formatINR(amountPaise)}.';
+          });
           return;
         }
         splits = exactMap;
@@ -235,7 +329,8 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
       padding: EdgeInsets.only(bottom: bottomInset),
       child: GlassSurface(
         strong: true,
-        blurSigma: 28,
+        blurSigma: 12,
+        useBlur: _sheetSettled,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
         child: SingleChildScrollView(
@@ -301,22 +396,33 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
 
               const SizedBox(height: 10),
 
-              // Huge Rolling Digit Display
-              Container(
-                key: _amountKey,
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                alignment: Alignment.center,
-                child: OdometerText(
-                  text: formatKeypadInput(_rawInput),
-                  duration: const Duration(milliseconds: 260),
-                  style: TextStyle(
-                    fontSize: 48,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1.4,
-                    color: kc.ink,
-                    height: 1.1,
-                  ),
-                ),
+              // Isolated Rolling Digit Display (rebuilds only on keypad taps)
+              ValueListenableBuilder<String>(
+                valueListenable: _rawInputNotifier,
+                builder: (context, rawInput, _) {
+                  return RepaintBoundary(
+                    child: Container(
+                      key: _amountKey,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: OdometerText(
+                          text: formatKeypadInput(rawInput),
+                          duration: const Duration(milliseconds: 120),
+                          curve: Curves.easeOutQuart,
+                          style: TextStyle(
+                            fontSize: 48,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1.4,
+                            color: kc.ink,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
 
               // Quick Note Field
@@ -450,6 +556,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                                 HapticFeedback.selectionClick();
                                 setState(() {
                                   _splitMode = mode;
+                                  _splitError = null;
                                   if (mode == SplitMode.percent) {
                                     _syncDefaultPercents();
                                   }
@@ -476,6 +583,43 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                           );
                         }).toList(),
                       ),
+                      if (_splitError != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: kc.dangerSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: kc.danger.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.error_outline_rounded,
+                                size: 16,
+                                color: kc.danger,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _splitError!,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: kc.danger,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       ...trip.members.map((m) {
                         final selected = _selectedMemberIds.contains(m.id);
@@ -489,6 +633,7 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                                 activeColor: kc.primary,
                                 onChanged: (val) {
                                   setState(() {
+                                    _splitError = null;
                                     if (val == true) {
                                       _selectedMemberIds.add(m.id);
                                     } else if (_selectedMemberIds.length > 1) {
@@ -501,6 +646,8 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                               Expanded(
                                 child: Text(
                                   m.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
@@ -509,23 +656,30 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                                 ),
                               ),
                               if (selected && _splitMode == SplitMode.equal)
-                                Text(
-                                  _selectedMemberIds.isEmpty
-                                      ? '₹0'
-                                      : formatINR(
-                                          _paise ~/ _selectedMemberIds.length,
-                                        ),
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: kc.inkMuted,
-                                  ),
+                                ValueListenableBuilder<String>(
+                                  valueListenable: _rawInputNotifier,
+                                  builder: (context, raw, _) {
+                                    final totalPaise = parseRupeesToPaise(raw);
+                                    return Text(
+                                      _selectedMemberIds.isEmpty
+                                          ? '₹0'
+                                          : formatINR(
+                                              totalPaise ~/
+                                                  _selectedMemberIds.length,
+                                            ),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: kc.inkMuted,
+                                      ),
+                                    );
+                                  },
                                 ),
                               if (selected && _splitMode == SplitMode.percent)
                                 SizedBox(
-                                  width: 64,
-                                  child: TextFormField(
-                                    initialValue: '${_percents[m.id] ?? 0}',
+                                  width: 68,
+                                  child: TextField(
+                                    controller: _percentControllers[m.id],
                                     keyboardType: TextInputType.number,
                                     textAlign: TextAlign.right,
                                     style: TextStyle(
@@ -542,17 +696,19 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                                         vertical: 6,
                                       ),
                                     ),
-                                    onChanged: (v) =>
-                                        _percents[m.id] = int.tryParse(v) ?? 0,
+                                    onChanged: (v) {
+                                      _percents[m.id] = int.tryParse(v) ?? 0;
+                                      if (_splitError != null) {
+                                        setState(() => _splitError = null);
+                                      }
+                                    },
                                   ),
                                 ),
                               if (selected && _splitMode == SplitMode.exact)
                                 SizedBox(
-                                  width: 82,
-                                  child: TextFormField(
-                                    initialValue:
-                                        ((_exactPaise[m.id] ?? 0) ~/ 100)
-                                            .toString(),
+                                  width: 86,
+                                  child: TextField(
+                                    controller: _exactControllers[m.id],
                                     keyboardType:
                                         const TextInputType.numberWithOptions(
                                       decimal: true,
@@ -572,8 +728,13 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                                         vertical: 6,
                                       ),
                                     ),
-                                    onChanged: (v) => _exactPaise[m.id] =
-                                        parseRupeesToPaise(v),
+                                    onChanged: (v) {
+                                      _exactPaise[m.id] =
+                                          parseRupeesToPaise(v);
+                                      if (_splitError != null) {
+                                        setState(() => _splitError = null);
+                                      }
+                                    },
                                   ),
                                 ),
                             ],
@@ -603,7 +764,8 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                         setState(() => _category = cat);
                       },
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
+                        duration: const Duration(milliseconds: 110),
+                        curve: Curves.easeOutCubic,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: active ? kc.primary : kc.surfaceTonal,
@@ -649,37 +811,50 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                   '4', '5', '6',
                   '7', '8', '9',
                   '.', '0', 'back',
-                ].map((key) => _KeypadButton(label: key, onTap: () => _onKeyTap(key))).toList(),
+                ]
+                    .map((key) => _KeypadButton(
+                          label: key,
+                          onTap: () => _onKeyTap(key),
+                        ))
+                    .toList(),
               ),
 
               const SizedBox(height: 14),
 
-              // Prominent Save Pill Button
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kc.primary,
-                    foregroundColor: kc.primaryFg,
-                    disabledBackgroundColor: kc.primary.withValues(alpha: 0.35),
-                    disabledForegroundColor: kc.primaryFg.withValues(alpha: 0.7),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(22),
+              // Prominent Save Pill Button (rebuilds only enabled state via ValueListenableBuilder)
+              ValueListenableBuilder<String>(
+                valueListenable: _rawInputNotifier,
+                builder: (context, rawInput, _) {
+                  final canSave = parseRupeesToPaise(rawInput) > 0;
+                  return SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kc.primary,
+                        foregroundColor: kc.primaryFg,
+                        disabledBackgroundColor:
+                            kc.primary.withValues(alpha: 0.35),
+                        disabledForegroundColor:
+                            kc.primaryFg.withValues(alpha: 0.7),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                      ),
+                      onPressed: canSave ? _save : null,
+                      icon: const Icon(Icons.check_rounded, size: 22),
+                      label: Text(
+                        widget.editingExpense != null
+                            ? 'Update expense'
+                            : 'Save expense',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
-                  ),
-                  onPressed: _paise > 0 ? _save : null,
-                  icon: const Icon(Icons.check_rounded, size: 22),
-                  label: Text(
-                    widget.editingExpense != null
-                        ? 'Update expense'
-                        : 'Save expense',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                  );
+                },
               ),
             ],
           ),
@@ -695,11 +870,13 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
         HapticFeedback.selectionClick();
         setState(() {
           _space = type;
+          _splitError = null;
           if (type == SpaceType.trip) {
             _tripId ??= widget.store.trips.firstOrNull?.id;
             final trip = widget.store.tripById(_tripId);
             _selectedMemberIds = trip?.members.map((m) => m.id).toSet() ?? {};
             _syncDefaultPercents();
+            _syncSplitControllers();
           }
           final choices = _payerChoices();
           if (!choices.contains(_payerName)) _payerName = choices.first;
@@ -742,15 +919,18 @@ class _KeypadButtonState extends State<_KeypadButton> {
     final isBack = widget.label == 'back';
 
     return AnimatedScale(
-      scale: _pressed ? 0.92 : 1.0,
-      duration: const Duration(milliseconds: 90),
+      scale: _pressed ? 0.94 : 1.0,
+      duration: Duration(milliseconds: _pressed ? 60 : 90),
       curve: Curves.easeOutCubic,
       child: Material(
         color: kc.keyBg,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTapDown: (_) => setState(() => _pressed = true),
+          onTapDown: (_) {
+            HapticFeedback.selectionClick();
+            setState(() => _pressed = true);
+          },
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,

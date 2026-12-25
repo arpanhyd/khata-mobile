@@ -107,7 +107,18 @@ class SmartParser {
       if (target == null) {
         return const SmartParseResult(reply: 'No recent expense to edit.');
       }
-      final updated = target.copyWith(amountPaise: newPaise);
+
+      var updatedSplits = target.splits;
+      if (target.space == SpaceType.trip && target.splits.isNotEmpty) {
+        updatedSplits = target.splitMode == SplitMode.equal
+            ? splitEqualPaise(newPaise, target.splits.keys.toList())
+            : scaleSplitsProportionally(newPaise, target.splits);
+      }
+
+      final updated = target.copyWith(
+        amountPaise: newPaise,
+        splits: updatedSplits,
+      );
       store.updateExpense(updated);
       return SmartParseResult(
         reply:
@@ -119,11 +130,11 @@ class SmartParser {
     // 4. Summary query ("how much on food this month?")
     if (lower.startsWith('how much') ||
         lower.contains('total on') ||
-        lower.contains('spent on') && lower.contains('?')) {
+        (lower.contains('spent on') && lower.contains('?'))) {
       final cat = _detectCategory(lower);
-      final space = lower.contains('family')
+      final space = RegExp(r'\bfamily\b').hasMatch(lower)
           ? SpaceType.family
-          : lower.contains('personal')
+          : RegExp(r'\bpersonal\b').hasMatch(lower)
               ? SpaceType.personal
               : null;
       if (cat != null) {
@@ -148,8 +159,7 @@ class SmartParser {
     final payer = _detectPayer(lower, store);
     final splitNames = _extractSplitNames(text);
     final matchedTrip = _matchTrip(lower, store);
-    final isFamily = lower.contains('family') ||
-        lower.contains('ghar') ||
+    final isFamily = RegExp(r'\b(?:family|ghar)\b').hasMatch(lower) ||
         payer == 'Mom' ||
         payer == 'Dad';
 
@@ -213,7 +223,6 @@ class SmartParser {
     if (space == SpaceType.trip && tripId != null) {
       final trip = store.tripById(tripId);
       if (trip != null) {
-        // Ensure payer exists
         final existingPayer = trip.members
             .where((m) => m.name.toLowerCase() == payerName.toLowerCase())
             .firstOrNull;
@@ -227,7 +236,6 @@ class SmartParser {
           final friend = store.addTripFriend(tripId, name: name);
           if (friend != null) participantIds.add(friend.id);
         }
-        // If user didn't list specific names, split across all trip members
         if (participantIds.length == 1) {
           participantIds.addAll(
             (store.tripById(tripId)?.members ?? trip.members).map((m) => m.id),
@@ -273,146 +281,182 @@ class SmartParser {
   }
 
   /// Extracts Indian rupee amounts like "250", "1.2k", "₹3,600", "40.50".
+  /// When multiple numbers appear (e.g. "2 coffees for 150"), prefers numbers
+  /// with currency/unit markers (₹, rs, inr, k, thousand) or falls back to the
+  /// largest/last number so quantities aren't mistaken for prices.
   static int? _extractAmountPaise(String lower) {
-    final normalized = lower.replaceAll(',', '').replaceAll('₹', ' ');
-    final match = RegExp(r'\b(\d+(?:\.\d{1,2})?)\s*(k|thousand|rs|inr)?\b')
-        .firstMatch(normalized);
-    if (match == null) return null;
-    final numStr = match.group(1) ?? '';
-    final suffix = match.group(2) ?? '';
-    if (suffix == 'k' || suffix == 'thousand') {
-      final val = double.tryParse(numStr);
-      if (val == null || val <= 0) return null;
-      return (val * 1000 * 100).round();
+    final pattern = RegExp(
+      r'(?:(₹|rs\.?|inr)\s*)?(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(k|thousand|rs\.?|inr)?\b',
+    );
+
+    int? bestMarked;
+    int? bestUnmarked;
+
+    for (final match in pattern.allMatches(lower)) {
+      final prefix = match.group(1);
+      final rawNum = (match.group(2) ?? '').replaceAll(',', '');
+      final suffix = match.group(3);
+      if (rawNum.isEmpty) continue;
+
+      int paise = 0;
+      if (suffix == 'k' || suffix == 'thousand') {
+        final val = double.tryParse(rawNum);
+        if (val == null || val <= 0) continue;
+        paise = (val * 1000 * 100).round();
+      } else {
+        paise = parseRupeesToPaise(rawNum);
+      }
+
+      if (paise <= 0) continue;
+      final isMarked = prefix != null || suffix != null;
+      if (isMarked) {
+        if (bestMarked == null || paise >= bestMarked) {
+          bestMarked = paise;
+        }
+      } else {
+        if (bestUnmarked == null || paise >= bestUnmarked) {
+          bestUnmarked = paise;
+        }
+      }
     }
-    final paise = parseRupeesToPaise(numStr);
-    return paise > 0 ? paise : null;
+
+    return bestMarked ?? bestUnmarked;
   }
 
-  static ExpenseCategory? _detectCategory(String lower) {
-    const map = <ExpenseCategory, List<String>>{
-      ExpenseCategory.auto: [
-        'auto',
-        'rickshaw',
-        'cab',
-        'uber',
-        'ola',
-        'rapido',
-        'metro',
-        'petrol',
-        'fuel',
-        'scooty',
-        'bus',
-      ],
-      ExpenseCategory.groceries: [
-        'grocer',
-        'sabzi',
-        'vegg',
-        'milk',
-        'dmart',
-        'blinkit',
-        'zepto',
-        'instamart',
-        'fruit',
-        'ration',
-        'egg',
-      ],
-      ExpenseCategory.food: [
-        'food',
-        'chai',
-        'tea',
-        'coffee',
-        'dinner',
-        'lunch',
-        'breakfast',
-        'snack',
-        'swiggy',
-        'zomato',
-        'biryani',
-        'dosa',
-        'poha',
-        'shack',
-        'restaurant',
-        'khana',
-      ],
-      ExpenseCategory.bills: [
-        'bill',
-        'electricity',
-        'power',
-        'wifi',
-        'broadband',
-        'jio',
-        'airtel',
-        'rent',
-        'lpg',
-        'gas',
-        'recharge',
-        'bescom',
-      ],
-      ExpenseCategory.shopping: [
-        'shop',
-        'shirt',
-        'shoe',
-        'hoodie',
-        'amazon',
-        'flipkart',
-        'myntra',
-        'clothes',
-        'dress',
-      ],
-      ExpenseCategory.health: [
-        'med',
-        'pharmacy',
-        'doctor',
-        'hospital',
-        'clinic',
-        'lab',
-        'checkup',
-        'vitamin',
-        'dawai',
-      ],
-      ExpenseCategory.travel: [
-        'hotel',
-        'flight',
-        'train',
-        'villa',
-        'airbnb',
-        'stay',
-        'booking',
-        'trip',
-        'goa',
-      ],
-      ExpenseCategory.fun: [
-        'movie',
-        'cinema',
-        'concert',
-        'game',
-        'party',
-        'cruise',
-        'ticket',
-        'outing',
-      ],
-    };
+  static final Map<ExpenseCategory, List<RegExp>> _categoryPatterns = {
+    ExpenseCategory.auto: [
+      _word('autos?'),
+      _word('rickshaws?'),
+      _word('cabs?'),
+      _word('uber'),
+      _word('ola'),
+      _word('rapido'),
+      _word('metro'),
+      _word('petrol'),
+      _word('fuel'),
+      _word('scooty'),
+      _word('bus(?:es)?'),
+    ],
+    ExpenseCategory.groceries: [
+      _prefix('grocer'),
+      _prefix('vegg'),
+      _word('sabzi'),
+      _word('milk'),
+      _word('dmart'),
+      _word('blinkit'),
+      _word('zepto'),
+      _word('instamart'),
+      _word('fruits?'),
+      _word('ration'),
+      _word('eggs?'),
+    ],
+    ExpenseCategory.food: [
+      _word('food'),
+      _word('chai'),
+      _word('tea'),
+      _word('coffees?'),
+      _word('dinner'),
+      _word('lunch'),
+      _word('breakfast'),
+      _word('snacks?'),
+      _word('swiggy'),
+      _word('zomato'),
+      _word('biryani'),
+      _word('dosas?'),
+      _word('poha'),
+      _word('shack'),
+      _word('restaurants?'),
+      _word('khana'),
+    ],
+    ExpenseCategory.bills: [
+      _word('bills?'),
+      _word('electricity'),
+      _word('power'),
+      _word('wifi'),
+      _word('broadband'),
+      _word('jio'),
+      _word('airtel'),
+      _word('rent'),
+      _word('lpg'),
+      _word('gas'),
+      _word('recharge'),
+      _word('bescom'),
+    ],
+    ExpenseCategory.shopping: [
+      _prefix('shop'),
+      _word('shirts?'),
+      _word('shoes?'),
+      _word('hoodies?'),
+      _word('amazon'),
+      _word('flipkart'),
+      _word('myntra'),
+      _word('clothes'),
+      _word('dress(?:es)?'),
+      _word('gifts?'),
+    ],
+    ExpenseCategory.health: [
+      _word('meds?'),
+      _word('medicines?'),
+      _word('pharmacy'),
+      _word('doctors?'),
+      _word('hospitals?'),
+      _word('clinics?'),
+      _word('lab'),
+      _word('checkups?'),
+      _word('vitamins?'),
+      _word('dawai'),
+    ],
+    ExpenseCategory.travel: [
+      _word('hotels?'),
+      _word('flights?'),
+      _word('trains?'),
+      _word('villas?'),
+      _word('airbnb'),
+      _word('stay'),
+      _word('bookings?'),
+      _word('trips?'),
+      _word('goa'),
+    ],
+    ExpenseCategory.fun: [
+      _word('movies?'),
+      _word('cinema'),
+      _word('concerts?'),
+      _word('games?'),
+      _word('part(?:y|ies)'),
+      _word('cruise'),
+      _word('tickets?'),
+      _word('outing'),
+    ],
+  };
 
-    for (final entry in map.entries) {
-      for (final kw in entry.value) {
-        if (lower.contains(kw)) return entry.key;
+  static RegExp _word(String pattern) => RegExp('\\b$pattern\\b');
+  static RegExp _prefix(String stem) => RegExp('\\b$stem');
+
+  static ExpenseCategory? _detectCategory(String lower) {
+    for (final entry in _categoryPatterns.entries) {
+      for (final regex in entry.value) {
+        if (regex.hasMatch(lower)) return entry.key;
       }
     }
     return null;
   }
 
   static String _detectPayer(String lower, KhataStore store) {
-    if (RegExp(r'\b(?:mom|maa|mummy|ammi)\b').hasMatch(lower)) return 'Mom';
-    if (RegExp(r'\b(?:dad|papa|abbu|appa)\b').hasMatch(lower)) return 'Dad';
+    const momWords = r'(?:mom|maa|mummy|ammi)';
+    const dadWords = r'(?:dad|papa|abbu|appa)';
+
+    if (_hasPayerCue(lower, momWords)) return 'Mom';
+    if (_hasPayerCue(lower, dadWords)) return 'Dad';
+
     for (final name in store.familyMembers) {
-      if (name != 'You' && lower.contains('${name.toLowerCase()} paid')) {
+      if (name != 'You' && _hasPayerCue(lower, RegExp.escape(name.toLowerCase()))) {
         return name;
       }
     }
     for (final trip in store.trips) {
       for (final m in trip.members) {
-        if (!m.isSelf && lower.contains('${m.name.toLowerCase()} paid')) {
+        if (!m.isSelf &&
+            _hasPayerCue(lower, RegExp.escape(m.name.toLowerCase()))) {
           return m.name;
         }
       }
@@ -420,10 +464,20 @@ class SmartParser {
     return 'You';
   }
 
+  static bool _hasPayerCue(String lower, String namePattern) {
+    final beforeVerb = RegExp(
+      '\\b$namePattern\\s+(?:paid|spent|gave|ne)\\b',
+    );
+    final afterBy = RegExp('\\b(?:paid\\s+)?by\\s+$namePattern\\b');
+    return beforeVerb.hasMatch(lower) || afterBy.hasMatch(lower);
+  }
+
   static Trip? _matchTrip(String lower, KhataStore store) {
     for (final trip in store.trips) {
       final key = trip.name.toLowerCase().replaceAll(' trip', '').trim();
-      if (key.isNotEmpty && lower.contains(key)) return trip;
+      if (key.isNotEmpty && RegExp('\\b${RegExp.escape(key)}\\b').hasMatch(lower)) {
+        return trip;
+      }
     }
     return null;
   }
@@ -461,6 +515,22 @@ class SmartParser {
     ).firstMatch(raw);
     if (enMatch != null) {
       final phrase = enMatch.group(1)!.trim();
+      final isPriceOnly = RegExp(
+        r'^(?:₹|rs\.?|inr)?\s*\d+(?:,\d+)*(?:\.\d{1,2})?\s*(?:k|thousand|rs\.?|inr)?$',
+        caseSensitive: false,
+      ).hasMatch(phrase);
+      if (phrase.isNotEmpty && !isPriceOnly) {
+        return phrase[0].toUpperCase() + phrase.substring(1);
+      }
+    }
+
+    // Handle "<qty> <item> for <price>" (e.g. "2 coffees for 150")
+    final qtyItemMatch = RegExp(
+      r'^\d+\s+([a-zA-Z\s&-]+?)\s+(?:for|at|@)\s+',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (qtyItemMatch != null) {
+      final phrase = qtyItemMatch.group(1)!.trim();
       if (phrase.isNotEmpty) {
         return phrase[0].toUpperCase() + phrase.substring(1);
       }

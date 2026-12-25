@@ -16,13 +16,15 @@ class KhataStore extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   bool _loaded = false;
+  Future<void> _persistChain = Future<void>.value();
 
   ThemeMode _themeMode = ThemeMode.system;
   int _personalBudgetPaise = 2500000; // ₹25,000
   Map<ExpenseCategory, int> _familyBudgetsPaise = seedFamilyBudgets();
   List<String> _familyMembers = seedFamilyMembers();
   List<Trip> _trips = seedTrips();
-  List<Expense> _expenses = seedExpenses();
+  List<Expense> _expenses = seedExpenses()
+    ..sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
 
   SpaceType _activeSpace = SpaceType.personal;
   String? _activeTripId = kDefaultTripId;
@@ -67,6 +69,10 @@ class KhataStore extends ChangeNotifier {
     return _expenses.where((e) => e.id == id).firstOrNull;
   }
 
+  void _sortExpenses() {
+    _expenses.sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
+  }
+
   Future<void> init() async {
     try {
       _prefs = await SharedPreferences.getInstance();
@@ -104,6 +110,7 @@ class KhataStore extends ChangeNotifier {
           _expenses = rawExpenses
               .map((e) => Expense.fromJson(e as Map<String, dynamic>))
               .toList();
+          _sortExpenses();
         }
         _activeTripId = _trips.firstOrNull?.id;
       }
@@ -114,20 +121,23 @@ class KhataStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _persist() async {
+  Future<void> _persist() {
     final prefs = _prefs;
-    if (prefs == null) return;
-    final payload = {
+    if (prefs == null) return Future<void>.value();
+    final snapshot = jsonEncode({
       'themeMode': _themeMode.name,
       'personalBudgetPaise': _personalBudgetPaise,
       'familyBudgetsPaise': {
         for (final e in _familyBudgetsPaise.entries) e.key.name: e.value,
       },
-      'familyMembers': _familyMembers,
+      'familyMembers': List<String>.from(_familyMembers),
       'trips': _trips.map((t) => t.toJson()).toList(),
       'expenses': _expenses.map((e) => e.toJson()).toList(),
-    };
-    await prefs.setString(_kStorageKey, jsonEncode(payload));
+    });
+    _persistChain = _persistChain.then((_) async {
+      await prefs.setString(_kStorageKey, snapshot);
+    }).catchError((_) {});
+    return _persistChain;
   }
 
   // ---- Navigation & Filters ----
@@ -174,15 +184,13 @@ class KhataStore extends ChangeNotifier {
   // ---- Expense Queries (all exact integer paise, IST) ----
 
   List<Expense> expensesForSpace(SpaceType space, {String? tripId}) {
-    final filtered = _expenses.where((e) {
+    return _expenses.where((e) {
       if (space == SpaceType.trip) {
         final target = tripId ?? activeTripId;
         return e.space == SpaceType.trip && e.tripId == target;
       }
       return e.space == space;
     }).toList();
-    filtered.sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
-    return filtered;
   }
 
   int monthTotalPaise(SpaceType space, {String? tripId}) {
@@ -266,6 +274,7 @@ class KhataStore extends ChangeNotifier {
 
   Expense addExpense(Expense expense, {bool highlight = true}) {
     _expenses.insert(0, expense);
+    _sortExpenses();
     _lastTouchedExpenseId = expense.id;
     if (highlight) {
       _highlightedExpenseId = expense.id;
@@ -289,6 +298,7 @@ class KhataStore extends ChangeNotifier {
     final idx = _expenses.indexWhere((e) => e.id == updated.id);
     if (idx == -1) return;
     _expenses[idx] = updated;
+    _sortExpenses();
     _lastTouchedExpenseId = updated.id;
     _highlightedExpenseId = updated.id;
     Future<void>.delayed(const Duration(milliseconds: 1100), () {
@@ -316,6 +326,7 @@ class KhataStore extends ChangeNotifier {
     final rec = _undoStack.removeLast();
     final insertAt = rec.index.clamp(0, _expenses.length);
     _expenses.insert(insertAt, rec.expense);
+    _sortExpenses();
     _highlightedExpenseId = rec.expense.id;
     _lastTouchedExpenseId = rec.expense.id;
     Future<void>.delayed(const Duration(milliseconds: 1100), () {
@@ -397,12 +408,16 @@ class KhataStore extends ChangeNotifier {
         .replaceAll(RegExp(r'[^A-Z0-9]'), '')
         .padRight(4, 'X')
         .substring(0, 4);
+    final cleanFriends = friendNames
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
     final members = <TripMember>[
       const TripMember(id: 'm-you', name: 'You', isSelf: true),
-      for (var i = 0; i < friendNames.length; i++)
+      for (var i = 0; i < cleanFriends.length; i++)
         TripMember(
           id: 'm-$id-$i',
-          name: friendNames[i].trim(),
+          name: cleanFriends[i],
         ),
     ];
     final trip = Trip(
@@ -482,6 +497,7 @@ class KhataStore extends ChangeNotifier {
     _familyMembers = seedFamilyMembers();
     _trips = seedTrips();
     _expenses = seedExpenses();
+    _sortExpenses();
     _activeSpace = SpaceType.personal;
     _activeTripId = kDefaultTripId;
     _activeCategoryFilter = null;

@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
 /// Rolling digit odometer for Indian rupee amounts (e.g. "₹1,25,000").
-/// Each digit smoothly rolls into place vertically when the value changes.
+/// Uses easeOutQuart by default so motion begins immediately on frame 1 at 120Hz.
 class OdometerText extends StatelessWidget {
   const OdometerText({
     super.key,
     required this.text,
     required this.style,
-    this.duration = const Duration(milliseconds: 520),
+    this.duration = const Duration(milliseconds: 340),
+    this.curve = Curves.easeOutQuart,
   });
 
   final String text;
   final TextStyle style;
   final Duration duration;
+  final Curve curve;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +60,9 @@ class OdometerText extends StatelessWidget {
     final digit = int.tryParse(char);
     if (digit == null) {
       return AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 120),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeOutCubic,
         transitionBuilder: (child, anim) =>
             FadeTransition(opacity: anim, child: child),
         child: SizedBox(
@@ -75,6 +79,7 @@ class OdometerText extends StatelessWidget {
       style: style,
       slotHeight: slotHeight,
       duration: duration,
+      curve: curve,
     );
   }
 }
@@ -86,12 +91,14 @@ class _DigitReel extends StatelessWidget {
     required this.style,
     required this.slotHeight,
     required this.duration,
+    required this.curve,
   });
 
   final int digit;
   final TextStyle style;
   final double slotHeight;
   final Duration duration;
+  final Curve curve;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +108,7 @@ class _DigitReel extends StatelessWidget {
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: digit.toDouble()),
           duration: duration,
-          curve: const Cubic(0.22, 1.12, 0.36, 1.0),
+          curve: curve,
           builder: (context, value, _) {
             final baseDigit = value.floor().clamp(0, 9);
             final nextDigit = (baseDigit + 1).clamp(0, 9);
@@ -110,7 +117,6 @@ class _DigitReel extends StatelessWidget {
             return Stack(
               alignment: Alignment.center,
               children: [
-                // Invisible spacer guarantees exact glyph width
                 Opacity(
                   opacity: 0,
                   child: Text('$digit', style: style),

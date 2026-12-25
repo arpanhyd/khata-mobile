@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/money.dart';
@@ -24,10 +25,23 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _sheetAnimStyle = AnimationStyle(
+    duration: Duration(milliseconds: 220),
+    reverseDuration: Duration(milliseconds: 160),
+  );
+
   final _heroAmountKey = GlobalKey();
   int _tabIndex = 0;
   int _heroPulseTrigger = 0;
   bool _sheetOpen = false;
+  bool _isScrolling = false;
+  Timer? _scrollIdleTimer;
+
+  @override
+  void dispose() {
+    _scrollIdleTimer?.cancel();
+    super.dispose();
+  }
 
   Rect? _heroRect() {
     final box = _heroAmountKey.currentContext?.findRenderObject() as RenderBox?;
@@ -39,6 +53,19 @@ class _AppShellState extends State<AppShell> {
     setState(() => _heroPulseTrigger++);
   }
 
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification) {
+      _scrollIdleTimer?.cancel();
+      if (!_isScrolling) setState(() => _isScrolling = true);
+    } else if (notification is ScrollEndNotification) {
+      _scrollIdleTimer?.cancel();
+      _scrollIdleTimer = Timer(const Duration(milliseconds: 120), () {
+        if (mounted && _isScrolling) setState(() => _isScrolling = false);
+      });
+    }
+    return false;
+  }
+
   Future<void> _openAddSheet({Expense? editing}) async {
     HapticFeedback.lightImpact();
     setState(() => _sheetOpen = true);
@@ -48,6 +75,7 @@ class _AppShellState extends State<AppShell> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: context.khata.scrim,
+      sheetAnimationStyle: _sheetAnimStyle,
       builder: (ctx) => AddExpenseSheet(
         store: widget.store,
         editingExpense: editing,
@@ -66,7 +94,6 @@ class _AppShellState extends State<AppShell> {
       return;
     }
 
-    // Switch to Home + matching space so user sees the signature flying amount!
     if (_tabIndex != 0) setState(() => _tabIndex = 0);
     widget.store.setActiveSpace(
       result.expense.space,
@@ -91,11 +118,14 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _openSmartEntry() async {
     HapticFeedback.lightImpact();
+    setState(() => _sheetOpen = true);
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: context.khata.scrim,
+      sheetAnimationStyle: _sheetAnimStyle,
       builder: (ctx) => SmartEntrySheet(
         store: widget.store,
         onExpenseAdded: (expense, originRect) {
@@ -118,6 +148,9 @@ class _AppShellState extends State<AppShell> {
         },
       ),
     );
+
+    if (!mounted) return;
+    setState(() => _sheetOpen = false);
   }
 
   void _handleDelete(Expense expense) {
@@ -160,31 +193,36 @@ class _AppShellState extends State<AppShell> {
           resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
-              // Slow-moving ambient gradient orbs behind frosted glass
-              const Positioned.fill(child: AmbientBackground()),
+              // Ambient orbs pause automatically while scrolling or sheet is open.
+              Positioned.fill(
+                child: AmbientBackground(paused: _sheetOpen || _isScrolling),
+              ),
 
-              // Screens
-              IndexedStack(
-                index: _tabIndex,
-                children: [
-                  HomeScreen(
-                    store: widget.store,
-                    heroAmountKey: _heroAmountKey,
-                    heroPulseTrigger: _heroPulseTrigger,
-                    onOpenSmartEntry: _openSmartEntry,
-                    onEditExpense: (e) => _openAddSheet(editing: e),
-                    onDeleteExpense: _handleDelete,
-                  ),
-                  FamilyScreen(store: widget.store),
-                  TripsScreen(
-                    store: widget.store,
-                    onJumpToTripHome: (tripId) {
-                      widget.store.setActiveTrip(tripId);
-                      setState(() => _tabIndex = 0);
-                    },
-                  ),
-                  SettingsScreen(store: widget.store),
-                ],
+              // Screens wrapped in ScrollNotification listener
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScrollNotification,
+                child: IndexedStack(
+                  index: _tabIndex,
+                  children: [
+                    HomeScreen(
+                      store: widget.store,
+                      heroAmountKey: _heroAmountKey,
+                      heroPulseTrigger: _heroPulseTrigger,
+                      onOpenSmartEntry: _openSmartEntry,
+                      onEditExpense: (e) => _openAddSheet(editing: e),
+                      onDeleteExpense: _handleDelete,
+                    ),
+                    FamilyScreen(store: widget.store),
+                    TripsScreen(
+                      store: widget.store,
+                      onJumpToTripHome: (tripId) {
+                        widget.store.setActiveTrip(tripId);
+                        setState(() => _tabIndex = 0);
+                      },
+                    ),
+                    SettingsScreen(store: widget.store),
+                  ],
+                ),
               ),
 
               // Morphing Expressive FAB
@@ -193,11 +231,11 @@ class _AppShellState extends State<AppShell> {
                 bottom: 92 + MediaQuery.paddingOf(context).bottom,
                 child: AnimatedScale(
                   scale: _sheetOpen ? 0.35 : 1.0,
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutBack,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
                   child: AnimatedOpacity(
                     opacity: _sheetOpen ? 0.0 : 1.0,
-                    duration: const Duration(milliseconds: 160),
+                    duration: const Duration(milliseconds: 130),
                     child: Material(
                       color: kc.primary,
                       elevation: 10,
@@ -227,6 +265,7 @@ class _AppShellState extends State<AppShell> {
                 right: 14,
                 bottom: 14 + MediaQuery.paddingOf(context).bottom,
                 child: GlassSurface(
+                  blurSigma: 12,
                   borderRadius: BorderRadius.circular(28),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -259,7 +298,7 @@ class _AppShellState extends State<AppShell> {
           setState(() => _tabIndex = index);
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 130),
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
@@ -277,6 +316,8 @@ class _AppShellState extends State<AppShell> {
               const SizedBox(height: 2),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: active ? FontWeight.w800 : FontWeight.w600,

@@ -193,6 +193,41 @@ Map<String, int> splitPercentPaise(
   return result;
 }
 
+/// Scale an existing integer-paise split map proportionally to [newTotalPaise]
+/// using largest-remainder rounding so the shares always sum to [newTotalPaise].
+Map<String, int> scaleSplitsProportionally(
+  int newTotalPaise,
+  Map<String, int> oldSplits,
+) {
+  if (oldSplits.isEmpty) return {};
+  final oldTotal = oldSplits.values.fold(0, (a, b) => a + b);
+  if (oldTotal <= 0) {
+    return splitEqualPaise(newTotalPaise, oldSplits.keys.toList());
+  }
+
+  final result = <String, int>{};
+  var allocated = 0;
+  final remainders = <MapEntry<String, int>>[];
+
+  for (final entry in oldSplits.entries) {
+    final numerator = newTotalPaise * entry.value;
+    final share = numerator ~/ oldTotal;
+    final rem = numerator % oldTotal;
+    result[entry.key] = share;
+    allocated += share;
+    remainders.add(MapEntry(entry.key, rem));
+  }
+
+  var leftover = newTotalPaise - allocated;
+  remainders.sort((a, b) => b.value.compareTo(a.value));
+  for (var i = 0; i < remainders.length && leftover > 0; i++) {
+    final key = remainders[i].key;
+    result[key] = (result[key] ?? 0) + 1;
+    leftover--;
+  }
+  return result;
+}
+
 /// A single suggested settlement payment ("from owes to amountPaise").
 class SettlementTransfer {
   const SettlementTransfer({
@@ -261,6 +296,7 @@ List<SettlementTransfer> computeMinimalSettlements(Map<String, int> netBalances)
 }
 
 /// Build a standards-compliant UPI deep link for one-tap settle-up.
+/// Spaces in query parameters are encoded as %20 (never +) for Indian UPI apps.
 Uri buildUpiUri({
   required String upiId,
   required String payeeName,
@@ -268,15 +304,18 @@ Uri buildUpiUri({
   required String note,
 }) {
   final rupees = (amountPaise / 100).toStringAsFixed(2);
-  return Uri(
-    scheme: 'upi',
-    host: 'pay',
-    queryParameters: {
-      'pa': upiId.trim(),
-      'pn': payeeName.trim(),
-      'am': rupees,
-      'cu': 'INR',
-      'tn': note.trim(),
-    },
-  );
+  final params = <String, String>{
+    'pa': upiId.trim(),
+    'pn': payeeName.trim(),
+    'am': rupees,
+    'cu': 'INR',
+    'tn': note.trim(),
+  };
+  final query = params.entries
+      .map(
+        (e) =>
+            '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}',
+      )
+      .join('&');
+  return Uri.parse('upi://pay?$query');
 }

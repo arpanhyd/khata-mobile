@@ -10,45 +10,12 @@ class SettingsScreen extends StatelessWidget {
   final KhataStore store;
 
   void _editPersonalBudget(BuildContext context) {
-    final ctrl = TextEditingController(
-      text: (store.personalBudgetPaise ~/ 100).toString(),
-    );
     showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final kc = ctx.khata;
-        return AlertDialog(
-          backgroundColor: kc.surface,
-          title: const Text('Personal monthly budget'),
-          content: TextField(
-            controller: ctrl,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: const InputDecoration(
-              prefixText: '₹ ',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kc.primary,
-                foregroundColor: kc.primaryFg,
-              ),
-              onPressed: () {
-                final paise = parseRupeesToPaise(ctrl.text);
-                if (paise > 0) store.updatePersonalBudget(paise);
-                Navigator.pop(ctx);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _EditPersonalBudgetDialog(
+        initialRupees: (store.personalBudgetPaise ~/ 100).toString(),
+        onSave: store.updatePersonalBudget,
+      ),
     );
   }
 
@@ -74,6 +41,38 @@ class SettingsScreen extends StatelessWidget {
               );
             },
             child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmClearAll(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear all expenses?'),
+        content: const Text(
+          'This permanently removes every expense across Personal, Family, and Trips.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.khata.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              store.clearAllExpenses();
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('All expenses cleared')),
+              );
+            },
+            child: const Text('Clear all'),
           ),
         ],
       ),
@@ -118,29 +117,47 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('System'),
-                      icon: Icon(Icons.brightness_auto_rounded, size: 17),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text('Light'),
-                      icon: Icon(Icons.light_mode_rounded, size: 17),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('Dark'),
-                      icon: Icon(Icons.dark_mode_rounded, size: 17),
-                    ),
-                  ],
-                  selected: {store.themeMode},
-                  onSelectionChanged: (s) {
-                    HapticFeedback.selectionClick();
-                    store.setThemeMode(s.first);
-                  },
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Text(
+                          'System',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        icon: Icon(Icons.brightness_auto_rounded, size: 17),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Text(
+                          'Light',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        icon: Icon(Icons.light_mode_rounded, size: 17),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        label: Text(
+                          'Dark',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        icon: Icon(Icons.dark_mode_rounded, size: 17),
+                      ),
+                    ],
+                    selected: {store.themeMode},
+                    onSelectionChanged: (s) {
+                      HapticFeedback.selectionClick();
+                      store.setThemeMode(s.first);
+                    },
+                  ),
                 ),
               ],
             ),
@@ -189,12 +206,7 @@ class SettingsScreen extends StatelessWidget {
             iconColor: kc.danger,
             title: 'Clear all expenses',
             subtitle: 'Start with a clean empty ledger',
-            onTap: () {
-              store.clearAllExpenses();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('All expenses cleared')),
-              );
-            },
+            onTap: () => _confirmClearAll(context),
           ),
           const SizedBox(height: 18),
 
@@ -297,6 +309,72 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _EditPersonalBudgetDialog extends StatefulWidget {
+  const _EditPersonalBudgetDialog({
+    required this.initialRupees,
+    required this.onSave,
+  });
+
+  final String initialRupees;
+  final ValueChanged<int> onSave;
+
+  @override
+  State<_EditPersonalBudgetDialog> createState() =>
+      _EditPersonalBudgetDialogState();
+}
+
+class _EditPersonalBudgetDialogState extends State<_EditPersonalBudgetDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialRupees);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kc = context.khata;
+    return AlertDialog(
+      backgroundColor: kc.surface,
+      title: const Text('Personal monthly budget'),
+      content: TextField(
+        controller: _ctrl,
+        keyboardType: TextInputType.number,
+        autofocus: true,
+        decoration: const InputDecoration(
+          prefixText: '₹ ',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kc.primary,
+            foregroundColor: kc.primaryFg,
+          ),
+          onPressed: () {
+            final paise = parseRupeesToPaise(_ctrl.text);
+            if (paise > 0) widget.onSave(paise);
+            Navigator.pop(context);
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

@@ -91,10 +91,11 @@ class HomeScreen extends StatelessWidget {
       bottom: false,
       child: Column(
         children: [
-          // Floating Frosted Glass Top Bar
+          // Floating Frosted Glass Top Bar (static overlay — real BackdropFilter capped at 12)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: GlassSurface(
+              blurSigma: 12,
               borderRadius: BorderRadius.circular(24),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(
@@ -127,27 +128,35 @@ class HomeScreen extends StatelessWidget {
                       color: kc.ink,
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
 
-                  // Space Switcher Pill
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: kc.surfaceTonal,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _spaceTab(SpaceType.personal, 'Me', kc),
-                        _spaceTab(SpaceType.family, 'Family', kc),
-                        if (store.trips.isNotEmpty)
-                          _spaceTab(
-                            SpaceType.trip,
-                            trip?.name.split(' ').first ?? 'Trip',
-                            kc,
+                  // Flexible Space Switcher Pill (prevents overflow on narrow phones)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: kc.surfaceTonal,
+                            borderRadius: BorderRadius.circular(999),
                           ),
-                      ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _spaceTab(SpaceType.personal, 'Me', kc),
+                              _spaceTab(SpaceType.family, 'Family', kc),
+                              if (store.trips.isNotEmpty)
+                                _spaceTab(
+                                  SpaceType.trip,
+                                  trip?.name.split(' ').first ?? 'Trip',
+                                  kc,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -187,7 +196,7 @@ class HomeScreen extends StatelessWidget {
               backgroundColor: kc.surface,
               onRefresh: () async {
                 HapticFeedback.lightImpact();
-                await Future<void>.delayed(const Duration(milliseconds: 500));
+                await Future<void>.delayed(const Duration(milliseconds: 350));
               },
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
@@ -195,18 +204,19 @@ class HomeScreen extends StatelessWidget {
                   parent: BouncingScrollPhysics(),
                 ),
                 children: [
-                  // Glass Hero Summary Card with subtle arrival pulse
+                  // Hero Summary Card inside scrollable ListView uses lightweight frosted BoxDecoration (no BackdropFilter) for 120fps scroll
                   TweenAnimationBuilder<double>(
                     key: ValueKey('pulse-$heroPulseTrigger'),
                     tween: Tween<double>(
                       begin: heroPulseTrigger == 0 ? 1.0 : 1.022,
                       end: 1.0,
                     ),
-                    duration: const Duration(milliseconds: 420),
-                    curve: Curves.easeOutBack,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
                     builder: (context, scale, child) =>
                         Transform.scale(scale: scale, child: child),
                     child: GlassSurface(
+                      useBlur: false,
                       borderRadius: BorderRadius.circular(32),
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -375,15 +385,20 @@ class HomeScreen extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'RECENT EXPENSES',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.7,
-                            color: kc.inkSubtle,
+                        Expanded(
+                          child: Text(
+                            'RECENT EXPENSES',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: kc.inkSubtle,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           'Swipe to edit / delete',
                           style: TextStyle(
@@ -450,12 +465,16 @@ class HomeScreen extends StatelessWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    labels[entry.key] ?? entry.key,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: kc.ink,
+                                  Expanded(
+                                    child: Text(
+                                      labels[entry.key] ?? entry.key,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: kc.ink,
+                                      ),
                                     ),
                                   ),
                                   Text(
@@ -502,7 +521,8 @@ class HomeScreen extends StatelessWidget {
         store.setActiveSpace(type);
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: active ? kc.surface : Colors.transparent,
@@ -519,6 +539,8 @@ class HomeScreen extends StatelessWidget {
         ),
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
@@ -566,6 +588,8 @@ class HomeScreen extends StatelessWidget {
         children: [
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
@@ -575,6 +599,8 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,
@@ -603,7 +629,8 @@ class HomeScreen extends StatelessWidget {
           onTap();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
             color: selected ? kc.primary : kc.surface,

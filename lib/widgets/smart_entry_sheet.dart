@@ -28,6 +28,8 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
   final _scrollController = ScrollController();
   final _chipKey = GlobalKey();
   String? _lastBadgeText;
+  Animation<double>? _routeAnimation;
+  bool _sheetSettled = false;
 
   static const _quickExamples = [
     'spent 250 on auto',
@@ -49,7 +51,31 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
   ];
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim != _routeAnimation) {
+      _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
+      _routeAnimation = anim;
+      if (anim == null || anim.status == AnimationStatus.completed) {
+        _sheetSettled = true;
+      } else {
+        _sheetSettled = false;
+        anim.addStatusListener(_onRouteAnimationStatus);
+      }
+    }
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    final settled = status == AnimationStatus.completed;
+    if (settled != _sheetSettled && mounted) {
+      setState(() => _sheetSettled = settled);
+    }
+  }
+
+  @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -87,15 +113,15 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
         );
       }
     });
 
     if (added != null) {
       HapticFeedback.mediumImpact();
-      Future<void>.delayed(const Duration(milliseconds: 520), () {
+      Future<void>.delayed(const Duration(milliseconds: 340), () {
         if (!mounted) return;
         final box = _chipKey.currentContext?.findRenderObject() as RenderBox?;
         final rect = box != null && box.hasSize
@@ -110,17 +136,21 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final kc = context.khata;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final media = MediaQuery.of(context);
+    final bottomInset = media.viewInsets.bottom;
+    final availableHeight = (media.size.height - bottomInset - 48).clamp(220.0, 560.0);
+    final sheetHeight = (media.size.height * 0.62).clamp(220.0, availableHeight);
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: GlassSurface(
         strong: true,
-        blurSigma: 28,
+        blurSigma: 12,
+        useBlur: _sheetSettled,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
         child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.62,
+          height: sheetHeight,
           child: Column(
             children: [
               Container(
@@ -151,6 +181,8 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
                       children: [
                         Text(
                           'Smart Entry',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -159,6 +191,8 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
                         ),
                         Text(
                           'Works offline · English & Hinglish',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11.5, color: kc.inkMuted),
                         ),
                       ],

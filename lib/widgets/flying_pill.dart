@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// Launches a glowing amount pill ("+₹250") along a graceful curved Bezier arc
+/// Launches a glowing amount pill ("+₹250") along a crisp curved Bezier arc
 /// from [originRect] straight into [targetRect], then calls [onLand].
 void launchFlyingAmountPill({
   required BuildContext context,
@@ -79,7 +79,7 @@ class _FlyingPillOverlayState extends State<_FlyingPillOverlay>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 520),
+      duration: const Duration(milliseconds: 300),
     )..forward().whenComplete(widget.onDone);
   }
 
@@ -96,7 +96,7 @@ class _FlyingPillOverlayState extends State<_FlyingPillOverlay>
         animation: _controller,
         builder: (context, _) {
           final raw = _controller.value;
-          final t = Curves.easeOutCubic.transform(raw);
+          final t = Curves.easeOutExpo.transform(raw);
           final inv = 1 - t;
           final x = inv * inv * widget.start.dx +
               2 * inv * t * widget.control.dx +
@@ -104,7 +104,7 @@ class _FlyingPillOverlayState extends State<_FlyingPillOverlay>
           final y = inv * inv * widget.start.dy +
               2 * inv * t * widget.control.dy +
               t * t * widget.end.dy;
-          final scale = 1.0 - raw * 0.34;
+          final scale = 1.0 - t * 0.34;
           final opacity = raw > 0.78 ? (1 - raw) / 0.22 : 1.0;
 
           return Stack(
@@ -130,9 +130,9 @@ class _FlyingPillOverlayState extends State<_FlyingPillOverlay>
                             borderRadius: BorderRadius.circular(999),
                             boxShadow: [
                               BoxShadow(
-                                color: widget.bgColor.withValues(alpha: 0.48),
-                                blurRadius: 22,
-                                offset: const Offset(0, 8),
+                                color: widget.bgColor.withValues(alpha: 0.45),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
                               ),
                             ],
                           ),
