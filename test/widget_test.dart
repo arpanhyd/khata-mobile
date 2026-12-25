@@ -5,6 +5,7 @@ import 'package:khata_mobile/core/money.dart';
 import 'package:khata_mobile/core/theme.dart';
 import 'package:khata_mobile/data/khata_store.dart';
 import 'package:khata_mobile/models/models.dart';
+import 'package:khata_mobile/screens/app_shell.dart';
 import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
 
@@ -500,6 +501,40 @@ void main() {
       store.deleteTrip(goaId);
       expect(store.trips, isEmpty);
       expect(store.activeSpace, SpaceType.personal);
+    });
+  });
+
+  group('Layout & Bottom Navigation', () {
+    testWidgets('bottom nav tabs expand equally and center their labels',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = KhataStore();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildKhataTheme(Brightness.dark),
+          home: AppShell(store: store),
+        ),
+      );
+      await tester.pump();
+
+      final homeBox = tester.getRect(find.byIcon(Icons.home_rounded));
+      final familyBox = tester.getRect(find.byIcon(Icons.group_rounded));
+      final tripsBox = tester.getRect(find.byIcon(Icons.flight_takeoff_rounded));
+      final settingsBox = tester.getRect(find.byIcon(Icons.settings_rounded));
+
+      // Verify centers are evenly spaced across the 412px dock (left 14, right 14, inner pad 8)
+      final gap1 = familyBox.center.dx - homeBox.center.dx;
+      final gap2 = tripsBox.center.dx - familyBox.center.dx;
+      final gap3 = settingsBox.center.dx - tripsBox.center.dx;
+
+      expect((gap1 - gap2).abs(), lessThan(2.0));
+      expect((gap2 - gap3).abs(), lessThan(2.0));
+      expect(homeBox.center.dx, greaterThan(55.0));
+      expect(settingsBox.center.dx, greaterThan(340.0));
     });
   });
 }

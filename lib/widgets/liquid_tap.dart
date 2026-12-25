@@ -110,6 +110,7 @@ class _LiquidTapState extends State<LiquidTap>
             : Duration(milliseconds: _pressed ? 55 : 110),
         curve: Curves.easeOutCubic,
         child: Stack(
+          fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: [
             widget.child,
