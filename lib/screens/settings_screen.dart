@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../services/app_updater.dart';
 import '../services/gemini_brain.dart';
+import '../widgets/auto_capture_card.dart';
 import '../widgets/gemini_key_dialog.dart';
 import '../widgets/liquid_tap.dart';
 
@@ -250,7 +251,10 @@ class SettingsScreen extends StatelessWidget {
                 : 'Off — using offline parser (tap to add key)',
             onTap: () => showGeminiKeyDialog(context, store),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+
+          AutoCaptureCard(store: store),
+          const SizedBox(height: 12),
 
           _tile(
             kc: kc,

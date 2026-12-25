@@ -60,10 +60,14 @@ enum SplitMode {
 
 enum ExpenseSource {
   app,
-  smart;
+  smart,
+  auto;
 
-  static ExpenseSource fromName(String? name) =>
-      name == 'smart' ? ExpenseSource.smart : ExpenseSource.app;
+  static ExpenseSource fromName(String? name) => switch (name) {
+        'smart' => ExpenseSource.smart,
+        'auto' => ExpenseSource.auto,
+        _ => ExpenseSource.app,
+      };
 }
 
 class TripMember {

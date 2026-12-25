@@ -156,7 +156,8 @@ class ExpenseRow extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              if (expense.source == ExpenseSource.smart) ...[
+                              if (expense.source == ExpenseSource.smart ||
+                                  expense.source == ExpenseSource.auto) ...[
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -164,15 +165,21 @@ class ExpenseRow extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: kc.waSoft,
+                                    color: expense.source == ExpenseSource.auto
+                                        ? kc.primarySoft
+                                        : kc.waSoft,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    'BOT',
+                                    expense.source == ExpenseSource.auto
+                                        ? 'AUTO'
+                                        : 'BOT',
                                     style: TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w800,
-                                      color: kc.wa,
+                                      color: expense.source == ExpenseSource.auto
+                                          ? kc.primary
+                                          : kc.wa,
                                     ),
                                   ),
                                 ),

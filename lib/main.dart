@@ -14,6 +14,7 @@ void main() {
       store: store,
       enableUpdateCheck: true,
       enableLaunchSplash: true,
+      enableAutoCapture: true,
     ),
   );
 }
@@ -24,11 +25,13 @@ class KhataApp extends StatelessWidget {
     required this.store,
     this.enableUpdateCheck = false,
     this.enableLaunchSplash = false,
+    this.enableAutoCapture = false,
   });
 
   final KhataStore store;
   final bool enableUpdateCheck;
   final bool enableLaunchSplash;
+  final bool enableAutoCapture;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +41,7 @@ class KhataApp extends StatelessWidget {
         final shell = AppShell(
           store: store,
           enableUpdateCheck: enableUpdateCheck,
+          enableAutoCapture: enableAutoCapture,
         );
         return MaterialApp(
           title: 'Khata',

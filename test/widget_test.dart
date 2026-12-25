@@ -9,6 +9,7 @@ import 'package:khata_mobile/screens/app_shell.dart';
 import 'package:khata_mobile/services/app_updater.dart';
 import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
+import 'package:khata_mobile/services/sms_tx_parser.dart';
 import 'package:khata_mobile/widgets/khata_logo.dart';
 import 'package:khata_mobile/widgets/launch_splash.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -668,6 +669,170 @@ void main() {
       expect(find.text('Your calm rupee & split ledger'), findsNothing);
       expect(find.text('No expenses here yet'), findsOneWidget);
       expect(find.byType(KhataLogo), findsOneWidget);
+    });
+  });
+
+  group('SmsTxParser & Auto-Capture offline ledger', () {
+    test('parses HDFC/SBI/card debit SMS into exact paise and categories', () {
+      const hdfc = AutoCaptureRawEvent(
+        id: '1',
+        channel: 'sms',
+        sender: 'VM-HDFCBK',
+        body:
+            'Sent Rs.250.00 From HDFC Bank A/C *1234 To CHAI POINT On 25/12/26 Ref 635912345678',
+        receivedAtMs: 1766670000000,
+      );
+      final p1 = SmsTxParser.parse(hdfc);
+      expect(p1, isNotNull);
+      expect(p1!.amountPaise, 25000);
+      expect(p1.title, 'Chai Point');
+      expect(p1.category, ExpenseCategory.food);
+      expect(p1.categoryMatchedByRule, isTrue);
+      expect(p1.utr, '635912345678');
+
+      const sbi = AutoCaptureRawEvent(
+        id: '2',
+        channel: 'sms',
+        sender: 'AD-SBIINB',
+        body:
+            'Dear Customer, Your A/C XXXXX1234 has a debit by Transfer of Rs 1,240.50 on 25/12/26. Info: UPI/435918273456/Blinkit/blinkit@icici. Avl bal: INR 45,210.00',
+        receivedAtMs: 1766670060000,
+      );
+      final p2 = SmsTxParser.parse(sbi);
+      expect(p2, isNotNull);
+      expect(p2!.amountPaise, 124050);
+      expect(p2.title, 'Blinkit');
+      expect(p2.category, ExpenseCategory.groceries);
+      expect(p2.utr, '435918273456');
+
+      const card = AutoCaptureRawEvent(
+        id: '3',
+        channel: 'sms',
+        sender: 'AX-AXISBK',
+        body:
+            'INR 899.00 spent on Axis Card XX4321 at AMAZON PAY INDIA on 25-Dec-26. Avl limit: INR 80,000.00',
+        receivedAtMs: 1766670120000,
+      );
+      final p3 = SmsTxParser.parse(card);
+      expect(p3, isNotNull);
+      expect(p3!.amountPaise, 89900);
+      expect(p3.category, ExpenseCategory.shopping);
+    });
+
+    test('parses GPay/PhonePe notifications cleanly', () {
+      const gpay = AutoCaptureRawEvent(
+        id: 'n1',
+        channel: 'notification',
+        sender: 'Google Pay',
+        body: 'Google Pay — Paid ₹165.50 to Third Wave Coffee',
+        receivedAtMs: 1766670200000,
+      );
+      final p = SmsTxParser.parse(gpay);
+      expect(p, isNotNull);
+      expect(p!.amountPaise, 16550);
+      expect(p.title, 'Third Wave Coffee');
+      expect(p.category, ExpenseCategory.food);
+    });
+
+    test('ignores OTPs, credits, failed transactions, requests, and balance-only SMS',
+        () {
+      const samples = [
+        '123456 is your OTP for transaction of Rs 2,500 at Flipkart. Do not share.',
+        'Your A/C X1234 is credited by Rs.5,000.00 from RAHUL on 25-12-26.',
+        'You have received ₹500 from Sneha via Google Pay.',
+        'Transaction of Rs 500 at Swiggy failed due to insufficient funds.',
+        'Rahul has requested ₹400 on PhonePe.',
+        'Your credit card bill of Rs 12,450 is due on 05 Jan.',
+        'Your available balance in A/C X1234 is Rs. 24,500.00',
+      ];
+      for (final body in samples) {
+        final ev = AutoCaptureRawEvent(
+          id: 'ignore',
+          channel: 'sms',
+          sender: 'VM-BANK',
+          body: body,
+          receivedAtMs: 1766670300000,
+        );
+        expect(SmsTxParser.parse(ev), isNull, reason: 'Should ignore: $body');
+      }
+    });
+
+    test('deduplicates GPay notification + bank SMS for the same payment and optionally categorizes unknown merchant with Gemini',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = KhataStore();
+      await store.init();
+      await store.setGeminiApiKey('test-key');
+      await store.setAutoCaptureConfig(
+        notifEnabled: true,
+        smsEnabled: true,
+        geminiUnknownEnabled: true,
+      );
+
+      var geminiCalled = 0;
+      Future<GeminiHttpResponse> fakeGemini(
+        Uri _,
+        Map<String, String> _,
+        String body,
+      ) async {
+        geminiCalled++;
+        // Verify raw SMS/balance is never sent — only merchant name
+        expect(body, contains('Shree Balaji Traders'));
+        expect(body, isNot(contains('45,210')));
+        return GeminiHttpResponse(
+          statusCode: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'category': 'groceries',
+                        'title': 'Shree Balaji Kirana',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      }
+
+      const gpayNotif = AutoCaptureRawEvent(
+        id: 'n-1',
+        channel: 'notification',
+        sender: 'Google Pay',
+        body: 'Google Pay — Paid ₹320 to Shree Balaji Traders',
+        receivedAtMs: 1766671000000,
+      );
+      const bankSmsSamePayment = AutoCaptureRawEvent(
+        id: 's-1',
+        channel: 'sms',
+        sender: 'VM-HDFCBK',
+        body:
+            'Sent Rs.320.00 From HDFC Bank A/C *1234 To SHREE BALAJI TRADERS On 25/12/26 Ref 635999991111. Avl bal: Rs.45,210',
+        receivedAtMs: 1766671020000, // 20s later
+      );
+
+      final first = await store.ingestAutoCaptureEvent(
+        gpayNotif,
+        geminiHttpPost: fakeGemini,
+      );
+      final second = await store.ingestAutoCaptureEvent(
+        bankSmsSamePayment,
+        geminiHttpPost: fakeGemini,
+      );
+
+      expect(first, isNotNull);
+      expect(first!.source, ExpenseSource.auto);
+      expect(first.amountPaise, 32000);
+      expect(first.category, ExpenseCategory.groceries);
+      expect(first.title, 'Shree Balaji Kirana');
+      expect(second, isNull); // Deduplicated!
+      expect(geminiCalled, 1);
+      expect(store.allExpenses.length, 1);
     });
   });
 }

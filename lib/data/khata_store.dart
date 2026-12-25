@@ -4,6 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/money.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import '../services/auto_capture_service.dart';
+import '../services/gemini_brain.dart';
+import '../services/sms_tx_parser.dart';
 import 'seed_data.dart';
 
 class _DeletedRecord {
@@ -30,6 +33,11 @@ class KhataStore extends ChangeNotifier {
   Future<void> _persistChain = Future<void>.value();
 
   String _geminiApiKey = '';
+  bool _autoNotifEnabled = false;
+  bool _autoSmsEnabled = false;
+  bool _autoGeminiUnknownEnabled = false;
+  List<String> _autoDedupTokens = [];
+  final Set<String> _inflightAutoTokens = {};
   ThemeMode _themeMode = ThemeMode.system;
   KhataThemePalette _themePalette = KhataThemePalette.emerald;
   int _personalBudgetPaise = 2500000; // ₹25,000
@@ -49,6 +57,9 @@ class KhataStore extends ChangeNotifier {
   bool get loaded => _loaded;
   String get geminiApiKey => _geminiApiKey;
   bool get hasGeminiKey => _geminiApiKey.trim().isNotEmpty;
+  bool get autoNotifEnabled => _autoNotifEnabled;
+  bool get autoSmsEnabled => _autoSmsEnabled;
+  bool get autoGeminiUnknownEnabled => _autoGeminiUnknownEnabled;
   ThemeMode get themeMode => _themeMode;
   KhataThemePalette get themePalette => _themePalette;
   int get personalBudgetPaise => _personalBudgetPaise;
@@ -130,11 +141,23 @@ class KhataStore extends ChangeNotifier {
               .toList();
           _sortExpenses();
         }
+        _autoNotifEnabled = (json['autoNotifEnabled'] as bool?) ?? false;
+        _autoSmsEnabled = (json['autoSmsEnabled'] as bool?) ?? false;
+        _autoGeminiUnknownEnabled =
+            (json['autoGeminiUnknownEnabled'] as bool?) ?? false;
+        final rawDedup = json['autoDedupTokens'] as List<dynamic>?;
+        if (rawDedup != null) {
+          _autoDedupTokens = rawDedup.map((e) => e.toString()).toList();
+        }
         _activeTripId = _trips.firstOrNull?.id;
       }
     } catch (_) {
-      // Fallback cleanly to seeded sample data if storage is unavailable/corrupted
+      // Fallback cleanly to empty ledger if storage is unavailable/corrupted
     }
+    await AutoCaptureService.setConfig(
+      smsEnabled: _autoSmsEnabled,
+      notifEnabled: _autoNotifEnabled,
+    );
     _loaded = true;
     notifyListeners();
   }
@@ -165,6 +188,10 @@ class KhataStore extends ChangeNotifier {
       'familyMembers': List<String>.from(_familyMembers),
       'trips': _trips.map((t) => t.toJson()).toList(),
       'expenses': _expenses.map((e) => e.toJson()).toList(),
+      'autoNotifEnabled': _autoNotifEnabled,
+      'autoSmsEnabled': _autoSmsEnabled,
+      'autoGeminiUnknownEnabled': _autoGeminiUnknownEnabled,
+      'autoDedupTokens': List<String>.from(_autoDedupTokens),
     });
     _persistChain = _persistChain.then((_) async {
       await prefs.setString(_kStorageKey, snapshot);
@@ -587,9 +614,128 @@ class KhataStore extends ChangeNotifier {
 
   void clearAllExpenses() {
     _expenses = [];
+    _autoDedupTokens.clear();
     _undoStack.clear();
     _pendingDraft = null;
     _persist();
     notifyListeners();
+  }
+
+  // ---- Auto-Capture (SMS & UPI Notifications) ----
+
+  Future<void> setAutoCaptureConfig({
+    bool? notifEnabled,
+    bool? smsEnabled,
+    bool? geminiUnknownEnabled,
+  }) async {
+    if (notifEnabled != null) _autoNotifEnabled = notifEnabled;
+    if (smsEnabled != null) _autoSmsEnabled = smsEnabled;
+    if (geminiUnknownEnabled != null) {
+      _autoGeminiUnknownEnabled = geminiUnknownEnabled;
+    }
+    await AutoCaptureService.setConfig(
+      smsEnabled: _autoSmsEnabled,
+      notifEnabled: _autoNotifEnabled,
+    );
+    await _persist();
+    notifyListeners();
+  }
+
+  List<String> _dedupKeysFor(ParsedAutoExpense parsed) {
+    final bucket = parsed.createdAtUtc.millisecondsSinceEpoch ~/ 120000;
+    return [
+      if (parsed.utr != null && parsed.utr!.isNotEmpty)
+        'utr:${parsed.utr!.toLowerCase()}',
+      'amt:${parsed.amountPaise}:$bucket',
+    ];
+  }
+
+  bool _isDuplicateAutoExpense(ParsedAutoExpense parsed) {
+    final bucket = parsed.createdAtUtc.millisecondsSinceEpoch ~/ 120000;
+    final checks = <String>[
+      if (parsed.utr != null && parsed.utr!.isNotEmpty)
+        'utr:${parsed.utr!.toLowerCase()}',
+      'amt:${parsed.amountPaise}:${bucket - 1}',
+      'amt:${parsed.amountPaise}:$bucket',
+      'amt:${parsed.amountPaise}:${bucket + 1}',
+    ];
+    for (final k in checks) {
+      if (_autoDedupTokens.contains(k) || _inflightAutoTokens.contains(k)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<Expense?> ingestAutoCaptureEvent(
+    AutoCaptureRawEvent event, {
+    GeminiPostFn? geminiHttpPost,
+  }) async {
+    final parsed = SmsTxParser.parse(event);
+    if (parsed == null) return null;
+    if (_isDuplicateAutoExpense(parsed)) return null;
+
+    final keys = _dedupKeysFor(parsed);
+    _inflightAutoTokens.addAll(keys);
+
+    try {
+      var category = parsed.category;
+      var title = parsed.title;
+
+      if (!parsed.categoryMatchedByRule &&
+          _autoGeminiUnknownEnabled &&
+          hasGeminiKey) {
+        final ai = await SmsTxParser.categorizeUnknownMerchantWithGemini(
+          merchantTitle: title,
+          apiKey: _geminiApiKey,
+          httpPost: geminiHttpPost,
+        );
+        if (ai != null) {
+          category = ai.category;
+          title = ai.title;
+        }
+      }
+
+      // Re-check persisted tokens in case another event committed mid-await
+      if (keys.any(_autoDedupTokens.contains)) {
+        return null;
+      }
+
+      _autoDedupTokens.addAll(keys);
+      if (_autoDedupTokens.length > 160) {
+        _autoDedupTokens =
+            _autoDedupTokens.sublist(_autoDedupTokens.length - 160);
+      }
+
+      final expense = Expense(
+        id: 'auto-${DateTime.now().microsecondsSinceEpoch}-${parsed.amountPaise}',
+        space: SpaceType.personal,
+        title: title,
+        category: category,
+        amountPaise: parsed.amountPaise,
+        payerName: 'You',
+        createdAtUtc: parsed.createdAtUtc,
+        source: ExpenseSource.auto,
+      );
+      addExpense(expense);
+      return expense;
+    } finally {
+      _inflightAutoTokens.removeAll(keys);
+    }
+  }
+
+  Future<List<Expense>> ingestAutoCaptureBatch(
+    List<AutoCaptureRawEvent> events, {
+    GeminiPostFn? geminiHttpPost,
+  }) async {
+    final added = <Expense>[];
+    for (final ev in events) {
+      final exp = await ingestAutoCaptureEvent(
+        ev,
+        geminiHttpPost: geminiHttpPost,
+      );
+      if (exp != null) added.add(exp);
+    }
+    return added;
   }
 }

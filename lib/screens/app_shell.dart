@@ -6,6 +6,8 @@ import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
 import '../services/app_updater.dart';
+import '../services/auto_capture_service.dart';
+import '../services/sms_tx_parser.dart';
 import '../widgets/add_expense_sheet.dart';
 import '../widgets/ambient_background.dart';
 import '../widgets/flying_pill.dart';
@@ -22,16 +24,18 @@ class AppShell extends StatefulWidget {
     super.key,
     required this.store,
     this.enableUpdateCheck = false,
+    this.enableAutoCapture = false,
   });
 
   final KhataStore store;
   final bool enableUpdateCheck;
+  final bool enableAutoCapture;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   static const _sheetAnimStyle = AnimationStyle(
     duration: Duration(milliseconds: 220),
     reverseDuration: Duration(milliseconds: 160),
@@ -43,15 +47,58 @@ class _AppShellState extends State<AppShell> {
   bool _sheetOpen = false;
   bool _isScrolling = false;
   Timer? _scrollIdleTimer;
+  StreamSubscription<AutoCaptureRawEvent>? _autoCaptureSub;
 
   @override
   void initState() {
     super.initState();
+    if (widget.enableAutoCapture) {
+      WidgetsBinding.instance.addObserver(this);
+      _autoCaptureSub = AutoCaptureService.liveEvents().listen((event) {
+        _handleAutoEvent(event);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _drainAutoPending();
+      });
+    }
     if (widget.enableUpdateCheck) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _checkForUpdatesOnLaunch();
       });
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (widget.enableAutoCapture && state == AppLifecycleState.resumed) {
+      _drainAutoPending();
+    }
+  }
+
+  Future<void> _drainAutoPending() async {
+    final events = await AutoCaptureService.drainPendingEvents();
+    if (events.isEmpty || !mounted) return;
+    final added = await widget.store.ingestAutoCaptureBatch(events);
+    if (!mounted || added.isEmpty) return;
+    _triggerHeroPulse();
+    final total = added.fold<int>(0, (s, e) => s + e.amountPaise);
+    final label = added.length == 1
+        ? 'Auto-logged ${formatINR(added.first.amountPaise)} · ${added.first.title}'
+        : 'Auto-logged ${added.length} expenses (${formatINR(total)})';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(label)),
+    );
+  }
+
+  Future<void> _handleAutoEvent(AutoCaptureRawEvent event) async {
+    final exp = await widget.store.ingestAutoCaptureEvent(event);
+    if (!mounted || exp == null) return;
+    _triggerHeroPulse();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Auto-logged ${formatINR(exp.amountPaise)} · ${exp.title}'),
+      ),
+    );
   }
 
   Future<void> _checkForUpdatesOnLaunch() async {
@@ -64,6 +111,10 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    if (widget.enableAutoCapture) {
+      WidgetsBinding.instance.removeObserver(this);
+      _autoCaptureSub?.cancel();
+    }
     _scrollIdleTimer?.cancel();
     super.dispose();
   }
