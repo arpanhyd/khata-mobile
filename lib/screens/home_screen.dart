@@ -7,7 +7,10 @@ import '../models/models.dart';
 import '../widgets/budget_ring.dart';
 import '../widgets/expense_row.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/liquid_tap.dart';
 import '../widgets/odometer_text.dart';
+import '../widgets/trip_dialogs.dart';
+import '../widgets/trip_picker_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -26,6 +29,17 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onOpenSmartEntry;
   final ValueChanged<Expense> onEditExpense;
   final ValueChanged<Expense> onDeleteExpense;
+
+  void _openTripSelector(BuildContext context) {
+    showTripPickerSheet(
+      context,
+      store: store,
+      onSelectTrip: (t) => store.setActiveTrip(t.id),
+      onCreateTrip: () => showCreateTripDialog(context, store),
+      onEditTrip: (t) => showEditTripDialog(context, store, t),
+      onDeleteTrip: (t) => showDeleteTripDialog(context, store, t),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +71,6 @@ class HomeScreen extends StatelessWidget {
         ? rawList
         : rawList.where((e) => e.category == filter).toList();
 
-    // Group by IST day key preserving chronological descending order
     final grouped = <String, List<Expense>>{};
     final labels = <String, String>{};
     for (final e in visibleList) {
@@ -91,7 +104,7 @@ class HomeScreen extends StatelessWidget {
       bottom: false,
       child: Column(
         children: [
-          // Floating Frosted Glass Top Bar (static overlay — real BackdropFilter capped at 12)
+          // Floating Frosted Glass Top Bar
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: GlassSurface(
@@ -130,7 +143,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
 
-                  // Flexible Space Switcher Pill (prevents overflow on narrow phones)
+                  // 3-tab Space Switcher Pill (Me | Family | Trips ▾)
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerRight,
@@ -145,14 +158,36 @@ class HomeScreen extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _spaceTab(SpaceType.personal, 'Me', kc),
-                              _spaceTab(SpaceType.family, 'Family', kc),
-                              if (store.trips.isNotEmpty)
-                                _spaceTab(
-                                  SpaceType.trip,
-                                  trip?.name.split(' ').first ?? 'Trip',
-                                  kc,
-                                ),
+                              _spaceTab(
+                                SpaceType.personal,
+                                'Me',
+                                kc,
+                                onTap: () =>
+                                    store.setActiveSpace(SpaceType.personal),
+                              ),
+                              _spaceTab(
+                                SpaceType.family,
+                                'Family',
+                                kc,
+                                onTap: () =>
+                                    store.setActiveSpace(SpaceType.family),
+                              ),
+                              _spaceTab(
+                                SpaceType.trip,
+                                'Trips',
+                                kc,
+                                showDropdownArrow: true,
+                                onTap: () {
+                                  if (store.trips.isEmpty) {
+                                    showCreateTripDialog(context, store);
+                                  } else if (store.activeSpace !=
+                                      SpaceType.trip) {
+                                    store.setActiveSpace(SpaceType.trip);
+                                  } else {
+                                    _openTripSelector(context);
+                                  }
+                                },
+                              ),
                             ],
                           ),
                         ),
@@ -161,12 +196,14 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
 
-                  // Smart Entry / WhatsApp-style Quick Add
+                  // Smart Entry / Gemini Chat
                   _circleIconButton(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    color: kc.wa,
-                    bg: kc.waSoft,
-                    tooltip: 'Smart entry (English / Hinglish)',
+                    icon: store.hasGeminiKey
+                        ? Icons.auto_awesome_rounded
+                        : Icons.chat_bubble_outline_rounded,
+                    color: store.hasGeminiKey ? kc.primary : kc.wa,
+                    bg: store.hasGeminiKey ? kc.primarySoft : kc.waSoft,
+                    tooltip: 'Smart entry (Gemini / Offline)',
                     onTap: onOpenSmartEntry,
                   ),
                   const SizedBox(width: 4),
@@ -180,7 +217,6 @@ class HomeScreen extends StatelessWidget {
                     bg: kc.surfaceTonal,
                     tooltip: 'Toggle theme',
                     onTap: () {
-                      HapticFeedback.selectionClick();
                       store.toggleTheme(MediaQuery.platformBrightnessOf(context));
                     },
                   ),
@@ -188,6 +224,17 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
+
+          // Dedicated Trip Dropdown Selector Bar when viewing Trip Space
+          if (space == SpaceType.trip)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+              child: TripDropdownBar(
+                store: store,
+                compact: true,
+                onTap: () => _openTripSelector(context),
+              ),
+            ),
 
           // Scrollable Body with Pull to Refresh
           Expanded(
@@ -204,7 +251,7 @@ class HomeScreen extends StatelessWidget {
                   parent: BouncingScrollPhysics(),
                 ),
                 children: [
-                  // Hero Summary Card inside scrollable ListView uses lightweight frosted BoxDecoration (no BackdropFilter) for 120fps scroll
+                  // Hero Summary Card
                   TweenAnimationBuilder<double>(
                     key: ValueKey('pulse-$heroPulseTrigger'),
                     tween: Tween<double>(
@@ -348,7 +395,7 @@ class HomeScreen extends StatelessWidget {
 
                   const SizedBox(height: 14),
 
-                  // Category Filter Chips
+                  // Category Filter Chips with Liquid Glass Taps
                   SizedBox(
                     height: 38,
                     child: ListView(
@@ -513,13 +560,18 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _spaceTab(SpaceType type, String label, KhataColors kc) {
+  Widget _spaceTab(
+    SpaceType type,
+    String label,
+    KhataColors kc, {
+    required VoidCallback onTap,
+    bool showDropdownArrow = false,
+  }) {
     final active = store.activeSpace == type;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        store.setActiveSpace(type);
-      },
+    return LiquidTap(
+      borderRadius: BorderRadius.circular(999),
+      pressScale: 0.94,
+      onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 110),
         curve: Curves.easeOutCubic,
@@ -537,15 +589,28 @@ class HomeScreen extends StatelessWidget {
                 ]
               : null,
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: active ? kc.ink : kc.inkMuted,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: active ? kc.ink : kc.inkMuted,
+              ),
+            ),
+            if (showDropdownArrow) ...[
+              const SizedBox(width: 2),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 14,
+                color: active ? kc.primary : kc.inkMuted,
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -560,17 +625,18 @@ class HomeScreen extends StatelessWidget {
   }) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: bg,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Icon(icon, size: 17, color: color),
+      child: LiquidTap(
+        borderRadius: BorderRadius.circular(999),
+        pressScale: 0.90,
+        onTap: onTap,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: bg,
+            shape: BoxShape.circle,
           ),
+          child: Icon(icon, size: 17, color: color),
         ),
       ),
     );
@@ -623,11 +689,10 @@ class HomeScreen extends StatelessWidget {
   }) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
+      child: LiquidTap(
+        borderRadius: BorderRadius.circular(999),
+        pressScale: 0.94,
+        onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 110),
           curve: Curves.easeOutCubic,
@@ -637,24 +702,26 @@ class HomeScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             border: selected ? null : Border.all(color: kc.surfaceBorder),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? kc.primaryFg : iconColor,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? kc.primaryFg : kc.ink,
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? kc.primaryFg : iconColor,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? kc.primaryFg : kc.ink,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

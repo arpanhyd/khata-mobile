@@ -9,6 +9,7 @@ import '../widgets/add_expense_sheet.dart';
 import '../widgets/ambient_background.dart';
 import '../widgets/flying_pill.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/liquid_tap.dart';
 import '../widgets/smart_entry_sheet.dart';
 import 'family_screen.dart';
 import 'home_screen.dart';
@@ -225,7 +226,7 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
 
-              // Morphing Expressive FAB
+              // Morphing Expressive FAB with Liquid Glass tap
               Positioned(
                 right: 18,
                 bottom: 92 + MediaQuery.paddingOf(context).bottom,
@@ -236,22 +237,28 @@ class _AppShellState extends State<AppShell> {
                   child: AnimatedOpacity(
                     opacity: _sheetOpen ? 0.0 : 1.0,
                     duration: const Duration(milliseconds: 130),
-                    child: Material(
-                      color: kc.primary,
-                      elevation: 10,
-                      shadowColor: kc.primary.withValues(alpha: 0.48),
+                    child: LiquidTap(
                       borderRadius: BorderRadius.circular(22),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(22),
-                        onTap: () => _openAddSheet(),
-                        child: SizedBox(
-                          width: 62,
-                          height: 62,
-                          child: Icon(
-                            Icons.add_rounded,
-                            color: kc.primaryFg,
-                            size: 30,
-                          ),
+                      pressScale: 0.92,
+                      onTap: () => _openAddSheet(),
+                      child: Container(
+                        width: 62,
+                        height: 62,
+                        decoration: BoxDecoration(
+                          color: kc.primary,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color: kc.primary.withValues(alpha: 0.45),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.add_rounded,
+                          color: kc.primaryFg,
+                          size: 30,
                         ),
                       ),
                     ),
@@ -291,12 +298,10 @@ class _AppShellState extends State<AppShell> {
   Widget _navItem(int index, IconData icon, String label, KhataColors kc) {
     final active = _tabIndex == index;
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _tabIndex = index);
-        },
+      child: LiquidTap(
+        borderRadius: BorderRadius.circular(22),
+        pressScale: 0.94,
+        onTap: () => setState(() => _tabIndex = index),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 130),
           curve: Curves.easeOutCubic,

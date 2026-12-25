@@ -5,8 +5,12 @@ import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
+import '../widgets/budget_ring.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/liquid_tap.dart';
 import '../widgets/odometer_text.dart';
+import '../widgets/trip_dialogs.dart';
+import '../widgets/trip_picker_sheet.dart';
 
 class TripsScreen extends StatelessWidget {
   const TripsScreen({
@@ -18,18 +22,14 @@ class TripsScreen extends StatelessWidget {
   final KhataStore store;
   final ValueChanged<String> onJumpToTripHome;
 
-  void _createTripDialog(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => _CreateTripDialog(
-        onCreate: (name, budget, friends) {
-          store.createTrip(
-            name: name,
-            budgetPaise: budget,
-            friendNames: friends,
-          );
-        },
-      ),
+  void _openTripPicker(BuildContext context) {
+    showTripPickerSheet(
+      context,
+      store: store,
+      onSelectTrip: (t) => store.setActiveTrip(t.id),
+      onCreateTrip: () => showCreateTripDialog(context, store),
+      onEditTrip: (t) => showEditTripDialog(context, store, t),
+      onDeleteTrip: (t) => showDeleteTripDialog(context, store, t),
     );
   }
 
@@ -130,50 +130,45 @@ class TripsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: kc.surface,
-                  foregroundColor: kc.ink,
+              LiquidTap(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => showCreateTripDialog(context, store),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: kc.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: kc.surfaceBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_rounded, size: 18, color: kc.ink),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Trip',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: kc.ink,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                onPressed: () => _createTripDialog(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Trip'),
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // Trip Switcher Chips
-          if (store.trips.length > 1) ...[
-            SizedBox(
-              height: 38,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: store.trips.map((t) {
-                  final active = t.id == trip?.id;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(t.name),
-                      selected: active,
-                      selectedColor: kc.primary,
-                      backgroundColor: kc.surface,
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: active ? kc.primaryFg : kc.ink,
-                      ),
-                      side: active
-                          ? BorderSide.none
-                          : BorderSide(color: kc.surfaceBorder),
-                      shape: const StadiumBorder(),
-                      onSelected: (_) => store.setActiveTrip(t.id),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
+          // Dedicated Trip Dropdown Selector (scales cleanly to any number of trips)
+          TripDropdownBar(
+            store: store,
+            onTap: () => _openTripPicker(context),
+          ),
+          const SizedBox(height: 12),
 
           if (trip == null)
             Container(
@@ -200,6 +195,8 @@ class TripsScreen extends StatelessWidget {
     KhataColors kc,
   ) {
     final total = store.monthTotalPaise(SpaceType.trip, tripId: trip.id);
+    final budgetPct =
+        trip.budgetPaise > 0 ? (total * 100) ~/ trip.budgetPaise : 0;
     final balances = store.computeTripBalances(trip.id);
     final settlements = store.tripSettlements(trip.id);
     final selfBal = store.selfNetBalancePaise(trip.id);
@@ -207,7 +204,7 @@ class TripsScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Lightweight translucent Trip Summary Hero inside ListView
+        // Trip Summary Hero with BudgetRing + Edit/Delete controls
         GlassSurface(
           useBlur: false,
           borderRadius: BorderRadius.circular(30),
@@ -229,14 +226,10 @@ class TripsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kc.primarySoft,
-                      foregroundColor: kc.primary,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () {
+                  const SizedBox(width: 6),
+                  LiquidTap(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () {
                       final inviteText =
                           'Join my Khata trip "${trip.name}"! Code: ${trip.inviteCode} (Total so far: ${formatINR(total)})';
                       Clipboard.setData(ClipboardData(text: inviteText));
@@ -246,25 +239,110 @@ class TripsScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    icon: const Icon(Icons.link_rounded, size: 16),
-                    label: const Text('Invite'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kc.primarySoft,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.link_rounded, size: 15, color: kc.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Invite',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: kc.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  PopupMenuButton<String>(
+                    tooltip: 'Manage trip',
+                    icon: Icon(Icons.more_vert_rounded, color: kc.inkMuted),
+                    color: kc.surface,
+                    onSelected: (action) {
+                      if (action == 'edit') {
+                        showEditTripDialog(context, store, trip);
+                      } else if (action == 'delete') {
+                        showDeleteTripDialog(context, store, trip);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 18, color: kc.ink),
+                            const SizedBox(width: 8),
+                            const Text('Edit trip & budget'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline_rounded,
+                                size: 18, color: kc.danger),
+                            const SizedBox(width: 8),
+                            Text('Delete trip',
+                                style: TextStyle(color: kc.danger)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: OdometerText(
-                  text: formatINR(total),
-                  style: TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w800,
-                    color: kc.ink,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: OdometerText(
+                            text: formatINR(total),
+                            style: TextStyle(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w800,
+                              color: kc.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        GestureDetector(
+                          onTap: () => showEditTripDialog(context, store, trip),
+                          child: Text(
+                            'of ${formatINR(trip.budgetPaise)} budget · tap to edit',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: kc.inkMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  BudgetRing(percent: budgetPct, size: 74, strokeWidth: 7),
+                ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -284,9 +362,23 @@ class TripsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: () => onJumpToTripHome(trip.id),
-                    child: const Text('View expenses →'),
+                  LiquidTap(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => onJumpToTripHome(trip.id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        'View expenses →',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: kc.primary,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -313,14 +405,32 @@ class TripsScreen extends StatelessWidget {
                 ),
               ),
             ),
-            TextButton.icon(
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              onPressed: () => _addFriendDialog(context, trip),
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
-              label: const Text('Add friend'),
+            LiquidTap(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => _addFriendDialog(context, trip),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.person_add_alt_1_rounded,
+                        size: 16, color: kc.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Add friend',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: kc.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
+        const SizedBox(height: 6),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -337,7 +447,8 @@ class TripsScreen extends StatelessWidget {
                     ? kc.primary
                     : kc.danger;
 
-            return GestureDetector(
+            return LiquidTap(
+              borderRadius: BorderRadius.circular(18),
               onTap: () => _editFriendUpiDialog(context, trip, m),
               child: Container(
                 padding:
@@ -477,26 +588,33 @@ class TripsScreen extends StatelessWidget {
                     ),
                   ),
                   if (toMember != null)
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: kc.primary,
-                        side: BorderSide(color: kc.primary),
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      onPressed: () =>
+                    LiquidTap(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () =>
                           _payViaUpi(context, trip, toMember, s.amountPaise),
-                      child: const Text('UPI'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: kc.primary),
+                        ),
+                        child: Text(
+                          'UPI',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: kc.primary,
+                          ),
+                        ),
+                      ),
                     ),
                   const SizedBox(width: 6),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kc.primary,
-                      foregroundColor: kc.primaryFg,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    onPressed: () {
+                  LiquidTap(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () {
                       HapticFeedback.mediumImpact();
                       store.recordSettlement(
                         tripId: trip.id,
@@ -512,110 +630,29 @@ class TripsScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    child: const Text('Settle'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kc.primary,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Settle',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: kc.primaryFg,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
             );
           }),
-      ],
-    );
-  }
-}
-
-class _CreateTripDialog extends StatefulWidget {
-  const _CreateTripDialog({required this.onCreate});
-
-  final void Function(String name, int budgetPaise, List<String> friends)
-      onCreate;
-
-  @override
-  State<_CreateTripDialog> createState() => _CreateTripDialogState();
-}
-
-class _CreateTripDialogState extends State<_CreateTripDialog> {
-  final _nameCtrl = TextEditingController();
-  final _budgetCtrl = TextEditingController(text: '20000');
-  final _friendsCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _budgetCtrl.dispose();
-    _friendsCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final kc = context.khata;
-    return AlertDialog(
-      backgroundColor: kc.surface,
-      title: const Text('New trip'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _nameCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Trip name',
-                hintText: 'e.g. Manali Weekend',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _budgetCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                prefixText: '₹ ',
-                labelText: 'Trip budget',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _friendsCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Friends (comma-separated)',
-                hintText: 'e.g. Aarav, Priya, Kabir',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: kc.primary,
-            foregroundColor: kc.primaryFg,
-          ),
-          onPressed: () {
-            final name = _nameCtrl.text.trim();
-            if (name.isEmpty) return;
-            final budget = parseRupeesToPaise(_budgetCtrl.text);
-            final friends = _friendsCtrl.text
-                .split(',')
-                .map((s) => s.trim())
-                .where((s) => s.isNotEmpty)
-                .toList();
-            widget.onCreate(
-              name,
-              budget > 0 ? budget : 2000000,
-              friends,
-            );
-            Navigator.pop(context);
-          },
-          child: const Text('Create'),
-        ),
       ],
     );
   }

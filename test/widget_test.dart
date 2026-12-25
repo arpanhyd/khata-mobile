@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khata_mobile/core/money.dart';
+import 'package:khata_mobile/core/theme.dart';
 import 'package:khata_mobile/data/khata_store.dart';
 import 'package:khata_mobile/models/models.dart';
+import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
 
 void main() {
@@ -254,6 +258,248 @@ void main() {
           isFalse,
         );
       }
+    });
+  });
+
+  group('GeminiBrain tool calling & offline fallback', () {
+    test('uses offline SmartParser when no Gemini key is set', () async {
+      final store = KhataStore();
+      var httpCalled = false;
+
+      final res = await GeminiBrain.process(
+        input: 'chai pe 40 kharcha',
+        store: store,
+        httpPost: (_, _, _) async {
+          httpCalled = true;
+          return const GeminiHttpResponse(statusCode: 200, body: '{}');
+        },
+      );
+
+      expect(httpCalled, isFalse);
+      expect(res.usedAi, isFalse);
+      expect(res.addedExpense, isNotNull);
+      expect(res.addedExpense!.amountPaise, 4000);
+    });
+
+    test('executes Gemini add_expense, split_expense, edit_expense, delete_expense, get_summary', () async {
+      final store = KhataStore();
+      await store.setGeminiApiKey('test-key-123');
+
+      Future<GeminiHttpResponse> fakeResponse(String name, Map<String, dynamic> args) async {
+        return GeminiHttpResponse(
+          statusCode: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'functionCall': {'name': name, 'args': args},
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      }
+
+      // 1. add_expense
+      final addRes = await GeminiBrain.process(
+        input: 'paid 1.2k for groceries for mom',
+        store: store,
+        httpPost: (_, headers, _) async {
+          expect(headers['x-goog-api-key'], 'test-key-123');
+          return fakeResponse('add_expense', {
+            'amount_rupees': 1200,
+            'title': 'Groceries',
+            'category': 'groceries',
+            'space': 'family',
+            'payer_name': 'Mom',
+          });
+        },
+      );
+      expect(addRes.usedAi, isTrue);
+      expect(addRes.addedExpense!.amountPaise, 120000);
+      expect(addRes.addedExpense!.space, SpaceType.family);
+      expect(addRes.addedExpense!.payerName, 'Mom');
+
+      // 2. split_expense + auto-adding friend without account
+      final splitRes = await GeminiBrain.process(
+        input: 'paid 3000 for dinner with Rahul and Kabir',
+        store: store,
+        httpPost: (_, _, _) => fakeResponse('split_expense', {
+          'amount_rupees': 3000,
+          'title': 'Dinner',
+          'category': 'food',
+          'trip_name': 'Goa Trip',
+          'payer_name': 'You',
+          'split_mode': 'equal',
+          'participants': [
+            {'name': 'You'},
+            {'name': 'Rahul'},
+            {'name': 'Kabir'},
+          ],
+        }),
+      );
+      expect(splitRes.addedExpense!.amountPaise, 300000);
+      expect(splitRes.addedExpense!.splits.length, 3);
+      expect(splitRes.addedExpense!.splits.values.reduce((a, b) => a + b), 300000);
+
+      // 3. edit_expense scales trip splits accurately
+      final editRes = await GeminiBrain.process(
+        input: 'actually it was 3300',
+        store: store,
+        httpPost: (_, _, _) => fakeResponse('edit_expense', {
+          'new_amount_rupees': 3300,
+        }),
+      );
+      expect(editRes.updatedExpense!.amountPaise, 330000);
+      for (final share in editRes.updatedExpense!.splits.values) {
+        expect(share, 110000);
+      }
+
+      // 4. get_summary computes exact paise from store
+      final sumRes = await GeminiBrain.process(
+        input: 'how much on groceries in family this month?',
+        store: store,
+        httpPost: (_, _, _) => fakeResponse('get_summary', {
+          'category': 'groceries',
+          'space': 'family',
+          'period': 'month',
+        }),
+      );
+      expect(sumRes.reply, contains('₹'));
+      expect(sumRes.reply, contains('Family'));
+
+      // 5. delete_expense
+      final delRes = await GeminiBrain.process(
+        input: 'undo that',
+        store: store,
+        httpPost: (_, _, _) => fakeResponse('delete_expense', {}),
+      );
+      expect(delRes.deletedExpense!.id, splitRes.addedExpense!.id);
+    });
+
+    test('rejects invalid percentage split sum from AI and asks clarification', () async {
+      final store = KhataStore();
+      await store.setGeminiApiKey('test-key-123');
+
+      final res = await GeminiBrain.process(
+        input: 'split 1000 40% Rahul 40% Sneha',
+        store: store,
+        httpPost: (_, _, _) async => GeminiHttpResponse(
+          statusCode: 200,
+          body: jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'functionCall': {
+                        'name': 'split_expense',
+                        'args': {
+                          'amount_rupees': 1000,
+                          'title': 'Snacks',
+                          'category': 'food',
+                          'trip_name': 'Goa Trip',
+                          'split_mode': 'percent',
+                          'participants': [
+                            {'name': 'Rahul', 'percent': 40},
+                            {'name': 'Sneha', 'percent': 40},
+                          ],
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      );
+
+      expect(res.addedExpense, isNull);
+      expect(res.needsClarification, isTrue);
+      expect(res.reply, contains('80%'));
+    });
+
+    test('falls back to offline SmartParser when Gemini request fails', () async {
+      final store = KhataStore();
+      await store.setGeminiApiKey('test-key-123');
+
+      final res = await GeminiBrain.process(
+        input: 'spent 250 on auto',
+        store: store,
+        httpPost: (_, _, _) async => throw Exception('No internet'),
+      );
+
+      expect(res.usedAi, isFalse);
+      expect(res.addedExpense, isNotNull);
+      expect(res.addedExpense!.amountPaise, 25000);
+      expect(res.reply, contains('Offline fallback'));
+    });
+  });
+
+  group('Multi-theme palettes & Trip management', () {
+    test('builds light and dark themes for every KhataThemePalette', () {
+      for (final p in KhataThemePalette.values) {
+        final light = buildKhataTheme(Brightness.light, p);
+        final dark = buildKhataTheme(Brightness.dark, p);
+        expect(light.extension<KhataColors>(), isNotNull);
+        expect(dark.extension<KhataColors>(), isNotNull);
+        expect(light.extension<KhataColors>()!.primary, p.lightSwatch);
+        expect(dark.extension<KhataColors>()!.primary, p.darkSwatch);
+      }
+    });
+
+    test('updates trip name and budget and deletes trip cleanly with its expenses', () {
+      final store = KhataStore();
+      final manali = store.createTrip(
+        name: 'Manali',
+        budgetPaise: 1500000,
+        friendNames: ['Aarav', 'Priya'],
+      );
+      expect(store.trips.length, 2);
+
+      // Update name and budget
+      store.updateTrip(manali.id, name: 'Manali Snow', budgetPaise: 2200000);
+      expect(store.tripById(manali.id)!.name, 'Manali Snow');
+      expect(store.tripById(manali.id)!.budgetPaise, 2200000);
+
+      // Add an expense to Manali, delete it (putting on undo stack), then delete trip
+      final exp = Expense(
+        id: 'manali-e1',
+        space: SpaceType.trip,
+        tripId: manali.id,
+        title: 'Bus',
+        category: ExpenseCategory.travel,
+        amountPaise: 120000,
+        payerName: 'You',
+        payerMemberId: 'm-you',
+        createdAtUtc: DateTime.now().toUtc(),
+      );
+      store.addExpense(exp, highlight: false);
+      store.addExpense(
+        exp.copyWith(id: 'manali-e2', title: 'Hotel'),
+        highlight: false,
+      );
+      store.deleteExpense('manali-e2');
+      expect(store.canUndoDelete, isTrue);
+
+      store.setActiveTrip(manali.id);
+      final removed = store.deleteTrip(manali.id);
+      expect(removed, 1);
+      expect(store.tripById(manali.id), isNull);
+      expect(store.expensesForSpace(SpaceType.trip, tripId: manali.id), isEmpty);
+      expect(store.canUndoDelete, isFalse);
+
+      // Deleting the remaining trip switches activeSpace back to personal
+      final goaId = store.trips.first.id;
+      store.setActiveTrip(goaId);
+      store.deleteTrip(goaId);
+      expect(store.trips, isEmpty);
+      expect(store.activeSpace, SpaceType.personal);
     });
   });
 }

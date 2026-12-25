@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
 import '../widgets/budget_ring.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/liquid_tap.dart';
 import '../widgets/odometer_text.dart';
 
 class FamilyScreen extends StatelessWidget {
@@ -77,14 +77,35 @@ class FamilyScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: kc.surface,
-                  foregroundColor: kc.ink,
+              LiquidTap(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _addMemberDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: kc.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: kc.surfaceBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.person_add_alt_1_rounded,
+                          size: 17, color: kc.ink),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Add',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: kc.ink,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                onPressed: () => _addMemberDialog(context),
-                icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-                label: const Text('Add'),
               ),
             ],
           ),
@@ -239,73 +260,67 @@ class FamilyScreen extends StatelessWidget {
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
-                color: kc.surface,
+              child: LiquidTap(
                 borderRadius: BorderRadius.circular(22),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(22),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    _editCategoryBudget(context, cat);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: kc.surfaceBorder),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: cat.softBg,
-                                borderRadius: BorderRadius.circular(13),
-                              ),
-                              child: Icon(cat.icon, color: cat.color, size: 19),
+                onTap: () => _editCategoryBudget(context, cat),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: kc.surface,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: kc.surfaceBorder),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: cat.softBg,
+                              borderRadius: BorderRadius.circular(13),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                cat.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: kc.ink,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${formatINR(spent)} / ${formatINR(limit)}',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: kc.inkMuted,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: ratio,
-                            minHeight: 7,
-                            backgroundColor: kc.surfaceTonal,
-                            valueColor: AlwaysStoppedAnimation(barColor),
+                            child: Icon(cat.icon, color: cat.color, size: 19),
                           ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              cat.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: kc.ink,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${formatINR(spent)} / ${formatINR(limit)}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: kc.inkMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 7,
+                          backgroundColor: kc.surfaceTonal,
+                          valueColor: AlwaysStoppedAnimation(barColor),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),

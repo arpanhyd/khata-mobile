@@ -4,11 +4,13 @@ import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
-import '../services/smart_parser.dart';
+import '../services/gemini_brain.dart';
+import 'gemini_key_dialog.dart';
 import 'glass_surface.dart';
 
-/// On-device WhatsApp-style plain-English & Hinglish quick entry sheet.
-/// Works 100% offline with zero API keys required!
+/// Smart plain-English & Hinglish chat entry sheet.
+/// Uses Gemini tool calling when a Gemini API key is configured, and falls back
+/// seamlessly to the deterministic offline SmartParser when offline or unconfigured.
 class SmartEntrySheet extends StatefulWidget {
   const SmartEntrySheet({
     super.key,
@@ -30,6 +32,7 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
   String? _lastBadgeText;
   Animation<double>? _routeAnimation;
   bool _sheetSettled = false;
+  bool _thinking = false;
 
   static const _quickExamples = [
     'spent 250 on auto',
@@ -41,14 +44,21 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
     'undo',
   ];
 
-  final List<SmartChatMessage> _messages = [
-    const SmartChatMessage(
-      text:
-          'Type naturally in English or Hinglish — I\'ll parse amounts, categories, family space, and trip splits right on your phone.',
-      isUser: false,
-      badge: 'Offline Smart Entry',
-    ),
-  ];
+  late final List<SmartChatMessage> _messages;
+
+  @override
+  void initState() {
+    super.initState();
+    _messages = [
+      SmartChatMessage(
+        text: widget.store.hasGeminiKey
+            ? 'Ask naturally in English or Hinglish — Gemini understands context, follow-ups, multi-way splits, and summaries.'
+            : 'Type naturally in English or Hinglish — works offline right on your phone. Tap the header anytime to connect Gemini AI.',
+        isUser: false,
+        badge: widget.store.hasGeminiKey ? 'Gemini AI' : 'Offline Smart Entry',
+      ),
+    ];
+  }
 
   @override
   void didChangeDependencies() {
@@ -81,34 +91,7 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
     super.dispose();
   }
 
-  void _send(String raw) {
-    final text = raw.trim();
-    if (text.isEmpty) return;
-    HapticFeedback.lightImpact();
-    _controller.clear();
-
-    setState(() {
-      _messages.add(SmartChatMessage(text: text, isUser: true));
-    });
-
-    final result = SmartParser.handle(text, widget.store);
-    final added = result.addedExpense;
-
-    setState(() {
-      _lastBadgeText = added != null ? '+${formatINR(added.amountPaise)}' : null;
-      _messages.add(
-        SmartChatMessage(
-          text: result.reply,
-          isUser: false,
-          badge: added != null
-              ? '+${formatINR(added.amountPaise)}'
-              : result.needsClarification
-                  ? 'Need info'
-                  : null,
-        ),
-      );
-    });
-
+  void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -118,6 +101,47 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
         );
       }
     });
+  }
+
+  Future<void> _send(String raw) async {
+    final text = raw.trim();
+    if (text.isEmpty || _thinking) return;
+    HapticFeedback.lightImpact();
+    _controller.clear();
+
+    final priorHistory = List<SmartChatMessage>.from(_messages);
+
+    setState(() {
+      _messages.add(SmartChatMessage(text: text, isUser: true));
+      _thinking = widget.store.hasGeminiKey;
+    });
+    _scrollToBottom();
+
+    final result = await GeminiBrain.process(
+      input: text,
+      store: widget.store,
+      history: priorHistory,
+    );
+
+    if (!mounted) return;
+    final added = result.addedExpense;
+
+    setState(() {
+      _thinking = false;
+      _lastBadgeText = added != null ? '+${formatINR(added.amountPaise)}' : null;
+      _messages.add(
+        SmartChatMessage(
+          text: result.reply,
+          isUser: false,
+          badge: added != null
+              ? '+${formatINR(added.amountPaise)}'
+              : result.needsClarification
+                  ? 'Need info'
+                  : result.badgeOverride,
+        ),
+      );
+    });
+    _scrollToBottom();
 
     if (added != null) {
       HapticFeedback.mediumImpact();
@@ -138,8 +162,10 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
     final kc = context.khata;
     final media = MediaQuery.of(context);
     final bottomInset = media.viewInsets.bottom;
-    final availableHeight = (media.size.height - bottomInset - 48).clamp(220.0, 560.0);
+    final availableHeight =
+        (media.size.height - bottomInset - 48).clamp(220.0, 560.0);
     final sheetHeight = (media.size.height * 0.62).clamp(220.0, availableHeight);
+    final usingGemini = widget.store.hasGeminiKey;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -164,38 +190,57 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: kc.waSoft,
-                      borderRadius: BorderRadius.circular(12),
+                  GestureDetector(
+                    onTap: () => showGeminiKeyDialog(context, widget.store),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: usingGemini ? kc.primarySoft : kc.waSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        usingGemini
+                            ? Icons.auto_awesome_rounded
+                            : Icons.chat_bubble_outline_rounded,
+                        color: usingGemini ? kc.primary : kc.wa,
+                        size: 19,
+                      ),
                     ),
-                    child: Icon(Icons.chat_bubble_outline_rounded,
-                        color: kc.wa, size: 19),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Smart Entry',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: kc.ink,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => showGeminiKeyDialog(context, widget.store),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Smart Entry',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: kc.ink,
+                            ),
                           ),
-                        ),
-                        Text(
-                          'Works offline · English & Hinglish',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: kc.inkMuted),
-                        ),
-                      ],
+                          Text(
+                            usingGemini
+                                ? 'Gemini AI · Tap to manage key'
+                                : 'Offline Parser · Tap to add Gemini key',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight:
+                                  usingGemini ? FontWeight.w700 : FontWeight.w500,
+                              color: usingGemini ? kc.primary : kc.inkMuted,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   if (_lastBadgeText != null)
@@ -230,8 +275,48 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
               Expanded(
                 child: ListView.builder(
                   controller: _scrollController,
-                  itemCount: _messages.length,
+                  itemCount: _messages.length + (_thinking ? 1 : 0),
                   itemBuilder: (context, i) {
+                    if (_thinking && i == _messages.length) {
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: kc.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: kc.surfaceBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: kc.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Thinking…',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: kc.inkMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
                     final msg = _messages[i];
                     return Align(
                       alignment: msg.isUser
@@ -260,7 +345,7 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
-                                  color: kc.wa,
+                                  color: usingGemini ? kc.primary : kc.wa,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -304,7 +389,7 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
                       backgroundColor: kc.surfaceTonal,
                       side: BorderSide.none,
                       shape: const StadiumBorder(),
-                      onPressed: () => _send(ex),
+                      onPressed: _thinking ? null : () => _send(ex),
                     );
                   },
                 ),
@@ -318,6 +403,7 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
                   Expanded(
                     child: TextField(
                       controller: _controller,
+                      enabled: !_thinking,
                       textInputAction: TextInputAction.send,
                       onSubmitted: _send,
                       style: TextStyle(
@@ -356,7 +442,7 @@ class _SmartEntrySheetState extends State<SmartEntrySheet> {
                       foregroundColor: kc.primaryFg,
                       minimumSize: const Size(48, 48),
                     ),
-                    onPressed: () => _send(_controller.text),
+                    onPressed: _thinking ? null : () => _send(_controller.text),
                     icon: const Icon(Icons.send_rounded, size: 20),
                   ),
                 ],

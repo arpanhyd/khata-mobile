@@ -25,8 +25,8 @@ class KhataApp extends StatelessWidget {
           title: 'Khata',
           debugShowCheckedModeBanner: false,
           themeMode: store.themeMode,
-          theme: buildKhataTheme(Brightness.light),
-          darkTheme: buildKhataTheme(Brightness.dark),
+          theme: buildKhataTheme(Brightness.light, store.themePalette),
+          darkTheme: buildKhataTheme(Brightness.dark, store.themePalette),
           home: AppShell(store: store),
         );
       },

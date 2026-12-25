@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
 import 'glass_surface.dart';
+import 'liquid_tap.dart';
 import 'odometer_text.dart';
 
 class AddExpenseResult {
@@ -758,11 +759,10 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                   itemBuilder: (context, index) {
                     final cat = ExpenseCategory.values[index];
                     final active = cat == _category;
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _category = cat);
-                      },
+                    return LiquidTap(
+                      borderRadius: BorderRadius.circular(18),
+                      pressScale: 0.94,
+                      onTap: () => setState(() => _category = cat),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 110),
                         curve: Curves.easeOutCubic,
@@ -771,24 +771,26 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
                           color: active ? kc.primary : kc.surfaceTonal,
                           borderRadius: BorderRadius.circular(18),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              cat.icon,
-                              size: 16,
-                              color: active ? kc.primaryFg : cat.color,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              cat.label,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: active ? kc.primaryFg : kc.ink,
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                cat.icon,
+                                size: 16,
+                                color: active ? kc.primaryFg : cat.color,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 6),
+                              Text(
+                                cat.label,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: active ? kc.primaryFg : kc.ink,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -865,9 +867,39 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
 
   Widget _miniSpaceChip(SpaceType type, String label, KhataColors kc) {
     final active = _space == type;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
+    final hasMultiTrips = type == SpaceType.trip && widget.store.trips.length > 1;
+    return LiquidTap(
+      borderRadius: BorderRadius.circular(999),
+      pressScale: 0.94,
+      onTap: () async {
+        if (hasMultiTrips && _space == SpaceType.trip) {
+          final picked = await showMenu<String>(
+            context: context,
+            color: kc.surface,
+            position: const RelativeRect.fromLTRB(120, 260, 40, 0),
+            items: widget.store.trips
+                .map(
+                  (t) => PopupMenuItem<String>(
+                    value: t.id,
+                    child: Text(t.name),
+                  ),
+                )
+                .toList(),
+          );
+          if (picked != null && mounted) {
+            setState(() {
+              _tripId = picked;
+              final trip = widget.store.tripById(picked);
+              _selectedMemberIds = trip?.members.map((m) => m.id).toSet() ?? {};
+              _syncDefaultPercents();
+              _syncSplitControllers();
+              final choices = _payerChoices();
+              if (!choices.contains(_payerName)) _payerName = choices.first;
+            });
+          }
+          return;
+        }
+
         setState(() {
           _space = type;
           _splitError = null;
@@ -888,66 +920,66 @@ class _AddExpenseSheetState extends State<AddExpenseSheet> {
           color: active ? kc.primarySoft : kc.surfaceTonal,
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: active ? kc.primary : kc.inkMuted,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: active ? kc.primary : kc.inkMuted,
+              ),
+            ),
+            if (hasMultiTrips) ...[
+              const SizedBox(width: 2),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 13,
+                color: active ? kc.primary : kc.inkMuted,
+              ),
+            ],
+          ],
         ),
       ),
     );
   }
 }
 
-class _KeypadButton extends StatefulWidget {
+class _KeypadButton extends StatelessWidget {
   const _KeypadButton({required this.label, required this.onTap});
   final String label;
   final VoidCallback onTap;
 
   @override
-  State<_KeypadButton> createState() => _KeypadButtonState();
-}
-
-class _KeypadButtonState extends State<_KeypadButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final kc = context.khata;
-    final isBack = widget.label == 'back';
+    final isBack = widgetLabelIsBack(label);
 
-    return AnimatedScale(
-      scale: _pressed ? 0.94 : 1.0,
-      duration: Duration(milliseconds: _pressed ? 60 : 90),
-      curve: Curves.easeOutCubic,
-      child: Material(
-        color: kc.keyBg,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
+    return LiquidTap(
+      borderRadius: BorderRadius.circular(20),
+      pressScale: 0.94,
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: kc.keyBg,
           borderRadius: BorderRadius.circular(20),
-          onTapDown: (_) {
-            HapticFeedback.selectionClick();
-            setState(() => _pressed = true);
-          },
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: widget.onTap,
-          child: Center(
-            child: isBack
-                ? Icon(Icons.backspace_outlined, color: kc.ink, size: 22)
-                : Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w700,
-                      color: kc.ink,
-                    ),
+        ),
+        child: Center(
+          child: isBack
+              ? Icon(Icons.backspace_outlined, color: kc.ink, size: 22)
+              : Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w700,
+                    color: kc.ink,
                   ),
-          ),
+                ),
         ),
       ),
     );
   }
+
+  static bool widgetLabelIsBack(String label) => label == 'back';
 }

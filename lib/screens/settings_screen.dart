@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
+import '../services/gemini_brain.dart';
+import '../widgets/gemini_key_dialog.dart';
+import '../widgets/liquid_tap.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
@@ -82,6 +85,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kc = context.khata;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SafeArea(
       bottom: false,
@@ -159,10 +163,93 @@ class SettingsScreen extends StatelessWidget {
                     },
                   ),
                 ),
+                const SizedBox(height: 14),
+                Text(
+                  'Color Theme',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: kc.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: KhataThemePalette.values.map((palette) {
+                    final selected = store.themePalette == palette;
+                    final swatch =
+                        isDark ? palette.darkSwatch : palette.lightSwatch;
+
+                    return LiquidTap(
+                      borderRadius: BorderRadius.circular(16),
+                      pressScale: 0.94,
+                      onTap: () => store.setThemePalette(palette),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? kc.primarySoft : kc.surfaceTonal,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: selected ? swatch : Colors.transparent,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: swatch,
+                                shape: BoxShape.circle,
+                              ),
+                              child: selected
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 11,
+                                      color: isDark ? Colors.black : Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              palette.label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: kc.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 12),
+
+          _tile(
+            kc: kc,
+            icon: Icons.auto_awesome_rounded,
+            title: 'Gemini AI Brain',
+            subtitle: store.hasGeminiKey
+                ? 'Connected (${GeminiBrain.defaultModel})'
+                : 'Off — using offline parser (tap to add key)',
+            onTap: () => showGeminiKeyDialog(context, store),
+          ),
+          const SizedBox(height: 10),
 
           _tile(
             kc: kc,
@@ -216,7 +303,7 @@ class SettingsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Khata Mobile v1.0',
+                  'Khata Mobile v1.1',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -227,8 +314,8 @@ class SettingsScreen extends StatelessWidget {
                 Text(
                   '• Money stored as exact integer paise\n'
                   '• Timezone: Asia/Kolkata (IST)\n'
-                  '• Offline-first local storage (no API server required)\n'
-                  '• Respects Android reduced-motion settings',
+                  '• Gemini AI + offline parser fallback\n'
+                  '• 5 expressive themes · 120Hz liquid glass',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.5,
@@ -261,52 +348,49 @@ class SettingsScreen extends StatelessWidget {
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: kc.surface,
+    return LiquidTap(
       borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: kc.surfaceBorder),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: (iconColor ?? kc.primary).withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: iconColor ?? kc.primary, size: 20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: kc.surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: kc.surfaceBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: (iconColor ?? kc.primary).withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(14),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: kc.ink,
-                      ),
+              child: Icon(icon, color: iconColor ?? kc.primary, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: kc.ink,
                     ),
-                    Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 12, color: kc.inkMuted),
-                    ),
-                  ],
-                ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 12, color: kc.inkMuted),
+                  ),
+                ],
               ),
-              Icon(Icons.chevron_right_rounded, color: kc.inkSubtle),
-            ],
-          ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: kc.inkSubtle),
+          ],
         ),
       ),
     );

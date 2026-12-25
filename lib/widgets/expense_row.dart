@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../core/money.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
+import 'liquid_tap.dart';
 
 /// Solid, crisp, high-contrast expense row designed for smooth 60fps scrolling
 /// on mid-range Android phones. Supports swipe-right to edit and swipe-left to delete.
@@ -95,119 +96,114 @@ class ExpenseRow extends StatelessWidget {
             return true;
           },
           onDismissed: (_) => onDelete(),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            decoration: BoxDecoration(
-              color: highlighted ? kc.primarySoft : kc.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: highlighted
-                    ? kc.primary.withValues(alpha: 0.4)
-                    : kc.surfaceBorder,
-                width: 1,
-              ),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
+          child: LiquidTap(
+            borderRadius: BorderRadius.circular(22),
+            pressScale: 0.98,
+            onTap: onEdit,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              decoration: BoxDecoration(
+                color: highlighted ? kc.primarySoft : kc.surface,
                 borderRadius: BorderRadius.circular(22),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onEdit();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: expense.isSettlement
-                              ? kc.waSoft
-                              : cat.softBg,
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        child: Icon(
-                          expense.isSettlement
-                              ? Icons.handshake_rounded
-                              : cat.icon,
-                          color: expense.isSettlement ? kc.wa : cat.color,
-                          size: 21,
-                        ),
+                border: Border.all(
+                  color: highlighted
+                      ? kc.primary.withValues(alpha: 0.4)
+                      : kc.surfaceBorder,
+                  width: 1,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: expense.isSettlement
+                            ? kc.waSoft
+                            : cat.softBg,
+                        borderRadius: BorderRadius.circular(15),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
+                      child: Icon(
+                        expense.isSettlement
+                            ? Icons.handshake_rounded
+                            : cat.icon,
+                        color: expense.isSettlement ? kc.wa : cat.color,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  expense.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: kc.ink,
+                                  ),
+                                ),
+                              ),
+                              if (expense.source == ExpenseSource.smart) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: kc.waSoft,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
                                   child: Text(
-                                    expense.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    'BOT',
                                     style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: kc.ink,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: kc.wa,
                                     ),
                                   ),
                                 ),
-                                if (expense.source == ExpenseSource.smart) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: kc.waSoft,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      'BOT',
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: kc.wa,
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: kc.inkMuted,
+                              fontWeight: FontWeight.w500,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: kc.inkMuted,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        formatINR(expense.amountPaise),
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: expense.isSettlement ? kc.wa : kc.ink,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      formatINR(expense.amountPaise),
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: expense.isSettlement ? kc.wa : kc.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

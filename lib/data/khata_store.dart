@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/money.dart';
+import '../core/theme.dart';
 import '../models/models.dart';
 import 'seed_data.dart';
 
@@ -13,12 +14,15 @@ class _DeletedRecord {
 
 class KhataStore extends ChangeNotifier {
   static const _kStorageKey = 'khata_mobile_state_v1';
+  static const _kGeminiKeyStorageKey = 'khata_gemini_api_key_v1';
 
   SharedPreferences? _prefs;
   bool _loaded = false;
   Future<void> _persistChain = Future<void>.value();
 
+  String _geminiApiKey = '';
   ThemeMode _themeMode = ThemeMode.system;
+  KhataThemePalette _themePalette = KhataThemePalette.emerald;
   int _personalBudgetPaise = 2500000; // ₹25,000
   Map<ExpenseCategory, int> _familyBudgetsPaise = seedFamilyBudgets();
   List<String> _familyMembers = seedFamilyMembers();
@@ -35,7 +39,10 @@ class KhataStore extends ChangeNotifier {
   final List<_DeletedRecord> _undoStack = [];
 
   bool get loaded => _loaded;
+  String get geminiApiKey => _geminiApiKey;
+  bool get hasGeminiKey => _geminiApiKey.trim().isNotEmpty;
   ThemeMode get themeMode => _themeMode;
+  KhataThemePalette get themePalette => _themePalette;
   int get personalBudgetPaise => _personalBudgetPaise;
   Map<ExpenseCategory, int> get familyBudgetsPaise =>
       Map.unmodifiable(_familyBudgetsPaise);
@@ -76,6 +83,7 @@ class KhataStore extends ChangeNotifier {
   Future<void> init() async {
     try {
       _prefs = await SharedPreferences.getInstance();
+      _geminiApiKey = (_prefs?.getString(_kGeminiKeyStorageKey) ?? '').trim();
       final raw = _prefs?.getString(_kStorageKey);
       if (raw != null && raw.isNotEmpty) {
         final json = jsonDecode(raw) as Map<String, dynamic>;
@@ -85,6 +93,8 @@ class KhataStore extends ChangeNotifier {
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
         };
+        _themePalette =
+            KhataThemePalette.fromName(json['themePalette'] as String?);
         _personalBudgetPaise =
             (json['personalBudgetPaise'] as int?) ?? 2500000;
         final rawFamilyBudgets =
@@ -121,11 +131,25 @@ class KhataStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setGeminiApiKey(String key) async {
+    _geminiApiKey = key.trim();
+    final prefs = _prefs;
+    if (prefs != null) {
+      if (_geminiApiKey.isEmpty) {
+        await prefs.remove(_kGeminiKeyStorageKey);
+      } else {
+        await prefs.setString(_kGeminiKeyStorageKey, _geminiApiKey);
+      }
+    }
+    notifyListeners();
+  }
+
   Future<void> _persist() {
     final prefs = _prefs;
     if (prefs == null) return Future<void>.value();
     final snapshot = jsonEncode({
       'themeMode': _themeMode.name,
+      'themePalette': _themePalette.name,
       'personalBudgetPaise': _personalBudgetPaise,
       'familyBudgetsPaise': {
         for (final e in _familyBudgetsPaise.entries) e.key.name: e.value,
@@ -172,6 +196,12 @@ class KhataStore extends ChangeNotifier {
 
   void setThemeMode(ThemeMode mode) {
     _themeMode = mode;
+    _persist();
+    notifyListeners();
+  }
+
+  void setThemePalette(KhataThemePalette palette) {
+    _themePalette = palette;
     _persist();
     notifyListeners();
   }
@@ -471,6 +501,46 @@ class KhataStore extends ChangeNotifier {
     _trips[idx] = trip.copyWith(members: updatedMembers);
     _persist();
     notifyListeners();
+  }
+
+  void updateTrip(String tripId, {String? name, int? budgetPaise}) {
+    final idx = _trips.indexWhere((t) => t.id == tripId);
+    if (idx == -1) return;
+    final trip = _trips[idx];
+    final cleanName = name?.trim();
+    _trips[idx] = trip.copyWith(
+      name: (cleanName != null && cleanName.isNotEmpty) ? cleanName : trip.name,
+      budgetPaise: (budgetPaise != null && budgetPaise > 0)
+          ? budgetPaise
+          : trip.budgetPaise,
+    );
+    _persist();
+    notifyListeners();
+  }
+
+  int deleteTrip(String tripId) {
+    final idx = _trips.indexWhere((t) => t.id == tripId);
+    if (idx == -1) return 0;
+
+    final removedCount =
+        _expenses.where((e) => e.tripId == tripId).length;
+    _trips = _trips.where((t) => t.id != tripId).toList();
+    _expenses = _expenses.where((e) => e.tripId != tripId).toList();
+    _undoStack.removeWhere((rec) => rec.expense.tripId == tripId);
+    if (_pendingDraft?.tripId == tripId) {
+      _pendingDraft = null;
+    }
+
+    if (_activeTripId == tripId) {
+      _activeTripId = _trips.firstOrNull?.id;
+    }
+    if (_trips.isEmpty && _activeSpace == SpaceType.trip) {
+      _activeSpace = SpaceType.personal;
+    }
+
+    _persist();
+    notifyListeners();
+    return removedCount;
   }
 
   // ---- Export / Reset ----
