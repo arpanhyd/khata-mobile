@@ -46,8 +46,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   int _heroPulseTrigger = 0;
   bool _sheetOpen = false;
-  bool _isScrolling = false;
-  Timer? _scrollIdleTimer;
   StreamSubscription<AutoCaptureRawEvent>? _autoCaptureSub;
 
   @override
@@ -125,7 +123,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
       _autoCaptureSub?.cancel();
     }
-    _scrollIdleTimer?.cancel();
     super.dispose();
   }
 
@@ -137,19 +134,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _triggerHeroPulse() {
     setState(() => _heroPulseTrigger++);
-  }
-
-  bool _onScrollNotification(ScrollNotification notification) {
-    if (notification is ScrollStartNotification) {
-      _scrollIdleTimer?.cancel();
-      if (!_isScrolling) setState(() => _isScrolling = true);
-    } else if (notification is ScrollEndNotification) {
-      _scrollIdleTimer?.cancel();
-      _scrollIdleTimer = Timer(const Duration(milliseconds: 120), () {
-        if (mounted && _isScrolling) setState(() => _isScrolling = false);
-      });
-    }
-    return false;
   }
 
   Future<void> _openAddSheet({Expense? editing}) async {
@@ -279,37 +263,31 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
-              // Ambient orbs pause automatically while scrolling or sheet is open.
-              Positioned.fill(
-                child: AmbientBackground(paused: _sheetOpen || _isScrolling),
+              // Static RepaintBoundary ambient background for 120Hz frame pacing.
+              const Positioned.fill(
+                child: AmbientBackground(paused: true),
               ),
 
-              // Screens wrapped in ScrollNotification listener
-              NotificationListener<ScrollNotification>(
-                onNotification: _onScrollNotification,
-                child: IndexedStack(
-                  index: _tabIndex,
-                  children: [
-                    HomeScreen(
-                      store: widget.store,
-                      heroAmountKey: _heroAmountKey,
-                      heroPulseTrigger: _heroPulseTrigger,
-                      onOpenSmartEntry: _openSmartEntry,
-                      onEditExpense: (e) => _openAddSheet(editing: e),
-                      onDeleteExpense: _handleDelete,
-                    ),
-                    FamilyScreen(store: widget.store),
-                    TripsScreen(
-                      store: widget.store,
-                      onJumpToTripHome: (tripId) {
-                        widget.store.setActiveTrip(tripId);
-                        setState(() => _tabIndex = 0);
-                      },
-                    ),
-                    SettingsScreen(store: widget.store),
-                  ],
-                ),
-              ),
+              // Active screen only (avoids rebuilding offscreen tabs on store updates)
+              switch (_tabIndex) {
+                0 => HomeScreen(
+                    store: widget.store,
+                    heroAmountKey: _heroAmountKey,
+                    heroPulseTrigger: _heroPulseTrigger,
+                    onOpenSmartEntry: _openSmartEntry,
+                    onEditExpense: (e) => _openAddSheet(editing: e),
+                    onDeleteExpense: _handleDelete,
+                  ),
+                1 => FamilyScreen(store: widget.store),
+                2 => TripsScreen(
+                    store: widget.store,
+                    onJumpToTripHome: (tripId) {
+                      widget.store.setActiveTrip(tripId);
+                      setState(() => _tabIndex = 0);
+                    },
+                  ),
+                _ => SettingsScreen(store: widget.store),
+              },
 
               // Morphing Expressive FAB with Liquid Glass tap
               Positioned(
@@ -351,13 +329,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ),
               ),
 
-              // Floating Frosted Glass Bottom Navigation Dock
+              // Floating Frosted Bottom Navigation Dock (lightweight frosted decoration for 120Hz)
               Positioned(
                 left: 14,
                 right: 14,
                 bottom: 14 + MediaQuery.paddingOf(context).bottom,
                 child: GlassSurface(
-                  blurSigma: 12,
+                  useBlur: false,
                   borderRadius: BorderRadius.circular(28),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,

@@ -14,6 +14,44 @@ import 'package:khata_mobile/widgets/khata_logo.dart';
 import 'package:khata_mobile/widgets/launch_splash.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+KhataStore _makeTestStoreWithSample() {
+  final store = KhataStore();
+  final now = DateTime.now().toUtc();
+  final goa = store.createTrip(
+    name: 'Goa Trip',
+    budgetPaise: 3000000,
+    friendNames: const ['Rahul', 'Sneha'],
+  );
+  store.addExpense(
+    Expense(
+      id: 't-food-1',
+      space: SpaceType.personal,
+      title: 'Filter coffee',
+      category: ExpenseCategory.food,
+      amountPaise: 16500,
+      payerName: 'You',
+      createdAtUtc: now.subtract(const Duration(hours: 2)),
+    ),
+    highlight: false,
+  );
+  store.addExpense(
+    Expense(
+      id: 't-food-2',
+      space: SpaceType.personal,
+      title: 'Dinner',
+      category: ExpenseCategory.food,
+      amountPaise: 48000,
+      payerName: 'You',
+      createdAtUtc: now.subtract(const Duration(hours: 5)),
+    ),
+    highlight: false,
+  );
+  store.setActiveSpace(SpaceType.personal);
+  store.setActiveTrip(goa.id);
+  store.setActiveSpace(SpaceType.personal);
+  return store;
+}
+
 void main() {
   group('Money & Indian formatting (integer paise)', () {
     test('formats Indian grouping cleanly', () {
@@ -94,7 +132,7 @@ void main() {
     late KhataStore store;
 
     setUp(() {
-      store = KhataStore(seedSample: true);
+      store = _makeTestStoreWithSample();
     });
 
     test('"spent 250 on auto"', () {
@@ -245,7 +283,7 @@ void main() {
 
   group('KhataStore sorting invariant', () {
     test('keeps expenses sorted descending by createdAtUtc', () {
-      final store = KhataStore(seedSample: true);
+      final store = _makeTestStoreWithSample();
       final older = Expense(
         id: 'old-1',
         space: SpaceType.personal,
@@ -288,7 +326,7 @@ void main() {
     });
 
     test('executes Gemini add_expense, split_expense, edit_expense, delete_expense, get_summary', () async {
-      final store = KhataStore(seedSample: true);
+      final store = _makeTestStoreWithSample();
       await store.setGeminiApiKey('test-key-123');
 
       Future<GeminiHttpResponse> fakeResponse(String name, Map<String, dynamic> args) async {
@@ -388,7 +426,7 @@ void main() {
     });
 
     test('rejects invalid percentage split sum from AI and asks clarification', () async {
-      final store = KhataStore(seedSample: true);
+      final store = _makeTestStoreWithSample();
       await store.setGeminiApiKey('test-key-123');
 
       final res = await GeminiBrain.process(
@@ -460,7 +498,7 @@ void main() {
     });
 
     test('updates trip name and budget and deletes trip cleanly with its expenses', () {
-      final store = KhataStore(seedSample: true);
+      final store = _makeTestStoreWithSample();
       final manali = store.createTrip(
         name: 'Manali',
         budgetPaise: 1500000,
@@ -927,6 +965,55 @@ void main() {
         ),
       );
       expect(sent.length, 2);
+    });
+
+    test('strips legacy persisted sample entries on upgrade while keeping user expenses',
+        () async {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      SharedPreferences.setMockInitialValues({
+        'khata_mobile_state_v1': jsonEncode({
+          'trips': [
+            {
+              'id': 'trip-goa',
+              'name': 'Goa Trip',
+              'inviteCode': 'KHATA-GOA26',
+              'budgetPaise': 3000000,
+              'createdAtIso': nowIso,
+              'members': [
+                {'id': 'm-you', 'name': 'You', 'upiId': '', 'isSelf': true},
+              ],
+            },
+          ],
+          'expenses': [
+            {
+              'id': 'p-1',
+              'space': 'personal',
+              'title': 'Auto to metro',
+              'category': 'auto',
+              'amountPaise': 25000,
+              'payerName': 'You',
+              'createdAtUtc': nowIso,
+              'source': 'smart',
+            },
+            {
+              'id': 'user-1',
+              'space': 'personal',
+              'title': 'Real Chai',
+              'category': 'food',
+              'amountPaise': 4000,
+              'payerName': 'You',
+              'createdAtUtc': nowIso,
+              'source': 'app',
+            },
+          ],
+        }),
+      });
+
+      final store = KhataStore();
+      await store.init();
+      expect(store.trips, isEmpty);
+      expect(store.allExpenses.length, 1);
+      expect(store.allExpenses.first.id, 'user-1');
     });
   });
 }

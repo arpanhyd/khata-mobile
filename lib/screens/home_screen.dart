@@ -105,11 +105,11 @@ class HomeScreen extends StatelessWidget {
       bottom: false,
       child: Column(
         children: [
-          // Floating Frosted Glass Top Bar
+          // Floating Frosted Top Bar (lightweight frosted decoration for 120Hz scroll)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: GlassSurface(
-              blurSigma: 12,
+              useBlur: false,
               borderRadius: BorderRadius.circular(24),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(
@@ -222,14 +222,15 @@ class HomeScreen extends StatelessWidget {
 
           // Scrollable Body with Pull to Refresh
           Expanded(
-            child: RefreshIndicator(
-              color: kc.primary,
-              backgroundColor: kc.surface,
-              onRefresh: () async {
-                HapticFeedback.lightImpact();
-                await Future<void>.delayed(const Duration(milliseconds: 350));
-              },
-              child: ListView(
+            child: RepaintBoundary(
+              child: RefreshIndicator(
+                color: kc.primary,
+                backgroundColor: kc.surface,
+                onRefresh: () async {
+                  HapticFeedback.lightImpact();
+                  await Future<void>.delayed(const Duration(milliseconds: 350));
+                },
+                child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
@@ -536,6 +537,7 @@ class HomeScreen extends StatelessWidget {
                       );
                     }),
                 ],
+              ),
               ),
             ),
           ),

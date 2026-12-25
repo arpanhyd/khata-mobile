@@ -99,6 +99,7 @@ class ExpenseRow extends StatelessWidget {
           child: LiquidTap(
             borderRadius: BorderRadius.circular(22),
             pressScale: 0.98,
+            deferInScroll: true,
             onTap: onEdit,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 280),

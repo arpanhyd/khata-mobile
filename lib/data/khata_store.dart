@@ -19,18 +19,15 @@ class _DeletedRecord {
 class KhataStore extends ChangeNotifier {
   static const _kStorageKey = 'khata_mobile_state_v1';
   static const _kGeminiKeyStorageKey = 'khata_gemini_api_key_v1';
+  static const Set<String> _kLegacySampleExpenseIds = {
+    'p-1', 'p-2', 'p-3', 'p-4', 'p-5', 'p-6', 'p-7', 'p-8', 'p-9', 'p-10', 'p-11',
+    'f-1', 'f-2', 'f-3', 'f-4', 'f-5', 'f-6',
+    'g-1', 'g-2', 'g-3', 'g-4',
+  };
 
   KhataStore({
-    bool seedSample = false,
     NotificationDispatchFn? notificationDispatcher,
-  }) : _notificationDispatcher = notificationDispatcher {
-    if (seedSample) {
-      _trips = seedTrips();
-      _expenses = seedExpenses()
-        ..sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
-      _activeTripId = kDefaultTripId;
-    }
-  }
+  }) : _notificationDispatcher = notificationDispatcher;
 
   final NotificationDispatchFn? _notificationDispatcher;
   SharedPreferences? _prefs;
@@ -38,6 +35,7 @@ class KhataStore extends ChangeNotifier {
   Future<void> _persistChain = Future<void>.value();
 
   String _geminiApiKey = '';
+  bool _cleanedLegacySeed = false;
   bool _autoNotifEnabled = false;
   bool _autoSmsEnabled = false;
   bool _autoGeminiUnknownEnabled = false;
@@ -168,6 +166,7 @@ class KhataStore extends ChangeNotifier {
             (json['notifDailyRecapEnabled'] as bool?) ?? true;
         _askedNotifPermission =
             (json['askedNotifPermission'] as bool?) ?? false;
+        _cleanedLegacySeed = (json['cleanedLegacySeed'] as bool?) ?? false;
         final rawAlerts = json['sentBudgetAlertKeys'] as List<dynamic>?;
         if (rawAlerts != null) {
           _sentBudgetAlertKeys = rawAlerts.map((e) => e.toString()).toList();
@@ -176,24 +175,47 @@ class KhataStore extends ChangeNotifier {
         if (rawDedup != null) {
           _autoDedupTokens = rawDedup.map((e) => e.toString()).toList();
         }
+
+        // One-time cleanup if user upgraded over v1.0–v1.2.0 which persisted sample entries
+        if (!_cleanedLegacySeed) {
+          _expenses.removeWhere((e) => _kLegacySampleExpenseIds.contains(e.id));
+          final hasOnlySeedGoaExpenses = _expenses
+              .where((e) => e.tripId == 'trip-goa')
+              .isEmpty;
+          if (hasOnlySeedGoaExpenses) {
+            _trips.removeWhere(
+              (t) => t.id == 'trip-goa' && t.inviteCode == 'KHATA-GOA26',
+            );
+          }
+          _cleanedLegacySeed = true;
+          _persist();
+        }
+
         _activeTripId = _trips.firstOrNull?.id;
+        if (_activeSpace == SpaceType.trip && _trips.isEmpty) {
+          _activeSpace = SpaceType.personal;
+        }
+      } else {
+        _cleanedLegacySeed = true;
       }
     } catch (_) {
       // Fallback cleanly to empty ledger if storage is unavailable/corrupted
     }
-    await AutoCaptureService.setConfig(
+    _loaded = true;
+    notifyListeners();
+
+    // Sync native config without delaying first frame
+    AutoCaptureService.setConfig(
       smsEnabled: _autoSmsEnabled,
       notifEnabled: _autoNotifEnabled,
     );
-    await NotificationService.setConfig(
+    NotificationService.setConfig(
       updatesEnabled: _notifUpdatesEnabled,
       budgetsEnabled: _notifBudgetsEnabled,
       autoLogNotifEnabled: _notifAutoLogEnabled,
       dailyRecapEnabled: _notifDailyRecapEnabled,
     );
-    await _syncDailySnapshotOnly();
-    _loaded = true;
-    notifyListeners();
+    _syncDailySnapshotOnly();
   }
 
   Future<void> setGeminiApiKey(String key) async {
@@ -222,6 +244,7 @@ class KhataStore extends ChangeNotifier {
       'familyMembers': List<String>.from(_familyMembers),
       'trips': _trips.map((t) => t.toJson()).toList(),
       'expenses': _expenses.map((e) => e.toJson()).toList(),
+      'cleanedLegacySeed': _cleanedLegacySeed,
       'autoNotifEnabled': _autoNotifEnabled,
       'autoSmsEnabled': _autoSmsEnabled,
       'autoGeminiUnknownEnabled': _autoGeminiUnknownEnabled,
@@ -637,22 +660,6 @@ class KhataStore extends ChangeNotifier {
       );
     }
     return buf.toString();
-  }
-
-  void resetSampleData() {
-    _personalBudgetPaise = 2500000;
-    _familyBudgetsPaise = seedFamilyBudgets();
-    _familyMembers = seedFamilyMembers();
-    _trips = seedTrips();
-    _expenses = seedExpenses();
-    _sortExpenses();
-    _activeSpace = SpaceType.personal;
-    _activeTripId = kDefaultTripId;
-    _activeCategoryFilter = null;
-    _undoStack.clear();
-    _pendingDraft = null;
-    _persist();
-    notifyListeners();
   }
 
   void clearAllExpenses() {

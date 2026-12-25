@@ -25,34 +25,6 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _confirmReset(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset sample data?'),
-        content: const Text(
-          'This restores the default Personal, Family, and Goa Trip sample entries.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              store.resetSampleData();
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Sample data restored')),
-              );
-            },
-            child: const Text('Reset'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _confirmClearAll(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -284,15 +256,6 @@ class SettingsScreen extends StatelessWidget {
                 ),
               );
             },
-          ),
-          const SizedBox(height: 10),
-
-          _tile(
-            kc: kc,
-            icon: Icons.restore_rounded,
-            title: 'Restore sample data',
-            subtitle: 'Reload Me, Family, and Goa Trip demo entries',
-            onTap: () => _confirmReset(context),
           ),
           const SizedBox(height: 10),
 

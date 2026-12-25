@@ -1,62 +1,13 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// Slow-moving gradient orbs positioned behind frosted glass surfaces.
-/// Wrapped in a [RepaintBoundary] and automatically pauses when [paused] is true
-/// (e.g. while modal sheets are open or lists are scrolling) or when reduced
-/// motion is enabled, preventing expensive per-frame BackdropFilter re-blurs.
-class AmbientBackground extends StatefulWidget {
-  const AmbientBackground({super.key, this.paused = false});
+/// Static ambient gradient orbs positioned behind frosted surfaces.
+/// Wrapped in a [RepaintBoundary] with zero per-frame animation ticks so UI
+/// scrolling, typing, and modal transitions remain locked at 120Hz.
+class AmbientBackground extends StatelessWidget {
+  const AmbientBackground({super.key, this.paused = true});
 
   final bool paused;
-
-  @override
-  State<AmbientBackground> createState() => _AmbientBackgroundState();
-}
-
-class _AmbientBackgroundState extends State<AmbientBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 26),
-    );
-  }
-
-  void _syncPlayback() {
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final shouldPause = disableAnimations || widget.paused;
-    if (shouldPause && _controller.isAnimating) {
-      _controller.stop(canceled: false);
-    } else if (!shouldPause && !_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncPlayback();
-  }
-
-  @override
-  void didUpdateWidget(covariant AmbientBackground oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.paused != widget.paused) {
-      _syncPlayback();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,38 +16,30 @@ class _AmbientBackgroundState extends State<AmbientBackground>
       child: RepaintBoundary(
         child: Container(
           color: kc.canvas,
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) {
-              final t = _controller.value;
-              final s1 = math.sin(t * math.pi);
-              final c1 = math.cos(t * math.pi);
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    top: -70 + s1 * 48,
-                    left: -80 + t * 56,
-                    child: _SoftOrb(size: 310, color: kc.orb1),
-                  ),
-                  Positioned(
-                    top: 60 + t * 72,
-                    right: -100 + c1 * 42,
-                    child: _SoftOrb(size: 290, color: kc.orb2),
-                  ),
-                  Positioned(
-                    top: 320 - t * 44,
-                    left: -90 + s1 * 64,
-                    child: _SoftOrb(size: 270, color: kc.orb3),
-                  ),
-                  Positioned(
-                    bottom: -60 - s1 * 38,
-                    right: -60 - t * 48,
-                    child: _SoftOrb(size: 260, color: kc.orb4),
-                  ),
-                ],
-              );
-            },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                top: -55,
+                left: -65,
+                child: _SoftOrb(size: 310, color: kc.orb1),
+              ),
+              Positioned(
+                top: 78,
+                right: -85,
+                child: _SoftOrb(size: 290, color: kc.orb2),
+              ),
+              Positioned(
+                top: 310,
+                left: -70,
+                child: _SoftOrb(size: 270, color: kc.orb3),
+              ),
+              Positioned(
+                bottom: -55,
+                right: -65,
+                child: _SoftOrb(size: 260, color: kc.orb4),
+              ),
+            ],
           ),
         ),
       ),
@@ -121,9 +64,9 @@ class _SoftOrb extends StatelessWidget {
           colors: [
             color,
             color.withValues(alpha: color.a * 0.45),
-            color.withValues(alpha: 0),
+            color.withValues(alpha: 0.0),
           ],
-          stops: const [0.0, 0.55, 1.0],
+          stops: const [0.0, 0.45, 1.0],
         ),
       ),
     );
