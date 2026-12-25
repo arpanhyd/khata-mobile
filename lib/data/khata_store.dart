@@ -1,0 +1,501 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../core/money.dart';
+import '../models/models.dart';
+import 'seed_data.dart';
+
+class _DeletedRecord {
+  const _DeletedRecord(this.expense, this.index);
+  final Expense expense;
+  final int index;
+}
+
+class KhataStore extends ChangeNotifier {
+  static const _kStorageKey = 'khata_mobile_state_v1';
+
+  SharedPreferences? _prefs;
+  bool _loaded = false;
+
+  ThemeMode _themeMode = ThemeMode.system;
+  int _personalBudgetPaise = 2500000; // ₹25,000
+  Map<ExpenseCategory, int> _familyBudgetsPaise = seedFamilyBudgets();
+  List<String> _familyMembers = seedFamilyMembers();
+  List<Trip> _trips = seedTrips();
+  List<Expense> _expenses = seedExpenses();
+
+  SpaceType _activeSpace = SpaceType.personal;
+  String? _activeTripId = kDefaultTripId;
+  ExpenseCategory? _activeCategoryFilter;
+  String? _highlightedExpenseId;
+  String? _lastTouchedExpenseId;
+  PendingSmartDraft? _pendingDraft;
+  final List<_DeletedRecord> _undoStack = [];
+
+  bool get loaded => _loaded;
+  ThemeMode get themeMode => _themeMode;
+  int get personalBudgetPaise => _personalBudgetPaise;
+  Map<ExpenseCategory, int> get familyBudgetsPaise =>
+      Map.unmodifiable(_familyBudgetsPaise);
+  int get familyTotalBudgetPaise =>
+      _familyBudgetsPaise.values.fold(0, (a, b) => a + b);
+  List<String> get familyMembers => List.unmodifiable(_familyMembers);
+  List<Trip> get trips => List.unmodifiable(_trips);
+  List<Expense> get allExpenses => List.unmodifiable(_expenses);
+
+  SpaceType get activeSpace => _activeSpace;
+  String? get activeTripId => _activeTripId ?? _trips.firstOrNull?.id;
+  ExpenseCategory? get activeCategoryFilter => _activeCategoryFilter;
+  String? get highlightedExpenseId => _highlightedExpenseId;
+  String? get lastTouchedExpenseId => _lastTouchedExpenseId;
+  PendingSmartDraft? get pendingDraft => _pendingDraft;
+  bool get canUndoDelete => _undoStack.isNotEmpty;
+
+  Trip? get activeTrip {
+    final id = activeTripId;
+    if (id == null) return null;
+    return _trips.where((t) => t.id == id).firstOrNull ?? _trips.firstOrNull;
+  }
+
+  Trip? tripById(String? id) {
+    if (id == null) return null;
+    return _trips.where((t) => t.id == id).firstOrNull;
+  }
+
+  Expense? expenseById(String? id) {
+    if (id == null) return null;
+    return _expenses.where((e) => e.id == id).firstOrNull;
+  }
+
+  Future<void> init() async {
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      final raw = _prefs?.getString(_kStorageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final json = jsonDecode(raw) as Map<String, dynamic>;
+        final modeStr = json['themeMode'] as String?;
+        _themeMode = switch (modeStr) {
+          'light' => ThemeMode.light,
+          'dark' => ThemeMode.dark,
+          _ => ThemeMode.system,
+        };
+        _personalBudgetPaise =
+            (json['personalBudgetPaise'] as int?) ?? 2500000;
+        final rawFamilyBudgets =
+            json['familyBudgetsPaise'] as Map<String, dynamic>?;
+        if (rawFamilyBudgets != null) {
+          _familyBudgetsPaise = {
+            for (final e in rawFamilyBudgets.entries)
+              ExpenseCategory.fromName(e.key): (e.value as num).toInt(),
+          };
+        }
+        final rawFamilyMembers = json['familyMembers'] as List<dynamic>?;
+        if (rawFamilyMembers != null && rawFamilyMembers.isNotEmpty) {
+          _familyMembers = rawFamilyMembers.map((e) => e.toString()).toList();
+        }
+        final rawTrips = json['trips'] as List<dynamic>?;
+        if (rawTrips != null) {
+          _trips = rawTrips
+              .map((e) => Trip.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        final rawExpenses = json['expenses'] as List<dynamic>?;
+        if (rawExpenses != null) {
+          _expenses = rawExpenses
+              .map((e) => Expense.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        _activeTripId = _trips.firstOrNull?.id;
+      }
+    } catch (_) {
+      // Fallback cleanly to seeded sample data if storage is unavailable/corrupted
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _persist() async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final payload = {
+      'themeMode': _themeMode.name,
+      'personalBudgetPaise': _personalBudgetPaise,
+      'familyBudgetsPaise': {
+        for (final e in _familyBudgetsPaise.entries) e.key.name: e.value,
+      },
+      'familyMembers': _familyMembers,
+      'trips': _trips.map((t) => t.toJson()).toList(),
+      'expenses': _expenses.map((e) => e.toJson()).toList(),
+    };
+    await prefs.setString(_kStorageKey, jsonEncode(payload));
+  }
+
+  // ---- Navigation & Filters ----
+
+  void setActiveSpace(SpaceType space, {String? tripId}) {
+    _activeSpace = space;
+    if (tripId != null) _activeTripId = tripId;
+    _activeCategoryFilter = null;
+    notifyListeners();
+  }
+
+  void setActiveTrip(String tripId) {
+    _activeTripId = tripId;
+    _activeSpace = SpaceType.trip;
+    _activeCategoryFilter = null;
+    notifyListeners();
+  }
+
+  void setCategoryFilter(ExpenseCategory? category) {
+    _activeCategoryFilter = category;
+    notifyListeners();
+  }
+
+  void toggleTheme(Brightness currentPlatformBrightness) {
+    final currentlyDark = _themeMode == ThemeMode.dark ||
+        (_themeMode == ThemeMode.system &&
+            currentPlatformBrightness == Brightness.dark);
+    _themeMode = currentlyDark ? ThemeMode.light : ThemeMode.dark;
+    _persist();
+    notifyListeners();
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    _themeMode = mode;
+    _persist();
+    notifyListeners();
+  }
+
+  void setPendingDraft(PendingSmartDraft? draft) {
+    _pendingDraft = draft;
+    notifyListeners();
+  }
+
+  // ---- Expense Queries (all exact integer paise, IST) ----
+
+  List<Expense> expensesForSpace(SpaceType space, {String? tripId}) {
+    final filtered = _expenses.where((e) {
+      if (space == SpaceType.trip) {
+        final target = tripId ?? activeTripId;
+        return e.space == SpaceType.trip && e.tripId == target;
+      }
+      return e.space == space;
+    }).toList();
+    filtered.sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
+    return filtered;
+  }
+
+  int monthTotalPaise(SpaceType space, {String? tripId}) {
+    final now = DateTime.now().toUtc();
+    return expensesForSpace(space, tripId: tripId)
+        .where((e) => !e.isSettlement)
+        .where((e) => space == SpaceType.trip || isSameIstMonth(e.createdAtUtc, now))
+        .fold(0, (sum, e) => sum + e.amountPaise);
+  }
+
+  int todayTotalPaise(SpaceType space, {String? tripId}) {
+    final todayKey = istDayKey(DateTime.now().toUtc());
+    return expensesForSpace(space, tripId: tripId)
+        .where((e) => !e.isSettlement && istDayKey(e.createdAtUtc) == todayKey)
+        .fold(0, (sum, e) => sum + e.amountPaise);
+  }
+
+  int categoryMonthTotalPaise(
+    ExpenseCategory category, {
+    SpaceType? space,
+  }) {
+    final now = DateTime.now().toUtc();
+    return _expenses
+        .where((e) => !e.isSettlement && e.category == category)
+        .where((e) => space == null || e.space == space)
+        .where((e) => isSameIstMonth(e.createdAtUtc, now))
+        .fold(0, (sum, e) => sum + e.amountPaise);
+  }
+
+  int budgetPaiseForSpace(SpaceType space, {String? tripId}) {
+    switch (space) {
+      case SpaceType.personal:
+        return _personalBudgetPaise;
+      case SpaceType.family:
+        return familyTotalBudgetPaise;
+      case SpaceType.trip:
+        return tripById(tripId ?? activeTripId)?.budgetPaise ?? 2000000;
+    }
+  }
+
+  // ---- Trip Balances & Settlements (integer paise exact) ----
+
+  Map<String, int> computeTripBalances(String tripId) {
+    final trip = tripById(tripId);
+    if (trip == null) return {};
+    final balances = <String, int>{
+      for (final m in trip.members) m.id: 0,
+    };
+
+    final tripItems = expensesForSpace(SpaceType.trip, tripId: tripId);
+    for (final e in tripItems) {
+      final payerId = e.payerMemberId;
+      if (payerId == null || !balances.containsKey(payerId)) continue;
+
+      // Payer is credited total amount paid
+      balances[payerId] = (balances[payerId] ?? 0) + e.amountPaise;
+
+      // Each participant is debited their exact share
+      for (final split in e.splits.entries) {
+        if (balances.containsKey(split.key)) {
+          balances[split.key] = (balances[split.key] ?? 0) - split.value;
+        }
+      }
+    }
+    return balances;
+  }
+
+  int selfNetBalancePaise(String tripId) {
+    final trip = tripById(tripId);
+    if (trip == null) return 0;
+    final self = trip.members.where((m) => m.isSelf).firstOrNull;
+    if (self == null) return 0;
+    return computeTripBalances(tripId)[self.id] ?? 0;
+  }
+
+  List<SettlementTransfer> tripSettlements(String tripId) {
+    return computeMinimalSettlements(computeTripBalances(tripId));
+  }
+
+  // ---- Expense Mutations ----
+
+  Expense addExpense(Expense expense, {bool highlight = true}) {
+    _expenses.insert(0, expense);
+    _lastTouchedExpenseId = expense.id;
+    if (highlight) {
+      _highlightedExpenseId = expense.id;
+      Future<void>.delayed(const Duration(milliseconds: 1300), () {
+        if (_highlightedExpenseId == expense.id) {
+          _highlightedExpenseId = null;
+          notifyListeners();
+        }
+      });
+    }
+    if (_activeCategoryFilter != null &&
+        _activeCategoryFilter != expense.category) {
+      _activeCategoryFilter = null;
+    }
+    _persist();
+    notifyListeners();
+    return expense;
+  }
+
+  void updateExpense(Expense updated) {
+    final idx = _expenses.indexWhere((e) => e.id == updated.id);
+    if (idx == -1) return;
+    _expenses[idx] = updated;
+    _lastTouchedExpenseId = updated.id;
+    _highlightedExpenseId = updated.id;
+    Future<void>.delayed(const Duration(milliseconds: 1100), () {
+      if (_highlightedExpenseId == updated.id) {
+        _highlightedExpenseId = null;
+        notifyListeners();
+      }
+    });
+    _persist();
+    notifyListeners();
+  }
+
+  Expense? deleteExpense(String id) {
+    final idx = _expenses.indexWhere((e) => e.id == id);
+    if (idx == -1) return null;
+    final removed = _expenses.removeAt(idx);
+    _undoStack.add(_DeletedRecord(removed, idx));
+    _persist();
+    notifyListeners();
+    return removed;
+  }
+
+  Expense? undoDelete() {
+    if (_undoStack.isEmpty) return null;
+    final rec = _undoStack.removeLast();
+    final insertAt = rec.index.clamp(0, _expenses.length);
+    _expenses.insert(insertAt, rec.expense);
+    _highlightedExpenseId = rec.expense.id;
+    _lastTouchedExpenseId = rec.expense.id;
+    Future<void>.delayed(const Duration(milliseconds: 1100), () {
+      if (_highlightedExpenseId == rec.expense.id) {
+        _highlightedExpenseId = null;
+        notifyListeners();
+      }
+    });
+    _persist();
+    notifyListeners();
+    return rec.expense;
+  }
+
+  void recordSettlement({
+    required String tripId,
+    required String fromMemberId,
+    required String toMemberId,
+    required int amountPaise,
+  }) {
+    final trip = tripById(tripId);
+    if (trip == null || amountPaise <= 0) return;
+    final fromName = trip.memberName(fromMemberId);
+    final toName = trip.memberName(toMemberId);
+    addExpense(
+      Expense(
+        id: 'settle-${DateTime.now().microsecondsSinceEpoch}',
+        space: SpaceType.trip,
+        tripId: tripId,
+        title: 'Settled: $fromName → $toName',
+        category: ExpenseCategory.bills,
+        amountPaise: amountPaise,
+        payerName: fromName,
+        payerMemberId: fromMemberId,
+        createdAtUtc: DateTime.now().toUtc(),
+        isSettlement: true,
+        splits: {toMemberId: amountPaise},
+      ),
+      highlight: true,
+    );
+  }
+
+  // ---- Budgets & Family ----
+
+  void updatePersonalBudget(int paise) {
+    if (paise <= 0) return;
+    _personalBudgetPaise = paise;
+    _persist();
+    notifyListeners();
+  }
+
+  void updateFamilyCategoryBudget(ExpenseCategory category, int paise) {
+    if (paise <= 0) return;
+    _familyBudgetsPaise = {..._familyBudgetsPaise, category: paise};
+    _persist();
+    notifyListeners();
+  }
+
+  void addFamilyMember(String name) {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    if (_familyMembers.any((m) => m.toLowerCase() == clean.toLowerCase())) {
+      return;
+    }
+    _familyMembers = [..._familyMembers, clean];
+    _persist();
+    notifyListeners();
+  }
+
+  // ---- Trips & Friends ----
+
+  Trip createTrip({
+    required String name,
+    required int budgetPaise,
+    List<String> friendNames = const [],
+  }) {
+    final id = 'trip-${DateTime.now().microsecondsSinceEpoch}';
+    final codeSuffix = name
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]'), '')
+        .padRight(4, 'X')
+        .substring(0, 4);
+    final members = <TripMember>[
+      const TripMember(id: 'm-you', name: 'You', isSelf: true),
+      for (var i = 0; i < friendNames.length; i++)
+        TripMember(
+          id: 'm-$id-$i',
+          name: friendNames[i].trim(),
+        ),
+    ];
+    final trip = Trip(
+      id: id,
+      name: name.trim(),
+      inviteCode: 'KHATA-$codeSuffix',
+      budgetPaise: budgetPaise > 0 ? budgetPaise : 2000000,
+      members: members,
+      createdAtIso: DateTime.now().toUtc().toIso8601String(),
+    );
+    _trips = [trip, ..._trips];
+    _activeTripId = trip.id;
+    _persist();
+    notifyListeners();
+    return trip;
+  }
+
+  TripMember? addTripFriend(
+    String tripId, {
+    required String name,
+    String upiId = '',
+  }) {
+    final clean = name.trim();
+    if (clean.isEmpty) return null;
+    final idx = _trips.indexWhere((t) => t.id == tripId);
+    if (idx == -1) return null;
+    final trip = _trips[idx];
+    final existing = trip.members
+        .where((m) => m.name.toLowerCase() == clean.toLowerCase())
+        .firstOrNull;
+    if (existing != null) return existing;
+
+    final member = TripMember(
+      id: 'm-${DateTime.now().microsecondsSinceEpoch}',
+      name: clean,
+      upiId: upiId.trim(),
+    );
+    _trips[idx] = trip.copyWith(members: [...trip.members, member]);
+    _persist();
+    notifyListeners();
+    return member;
+  }
+
+  void updateTripFriendUpi(String tripId, String memberId, String upiId) {
+    final idx = _trips.indexWhere((t) => t.id == tripId);
+    if (idx == -1) return;
+    final trip = _trips[idx];
+    final updatedMembers = trip.members
+        .map((m) => m.id == memberId ? m.copyWith(upiId: upiId.trim()) : m)
+        .toList();
+    _trips[idx] = trip.copyWith(members: updatedMembers);
+    _persist();
+    notifyListeners();
+  }
+
+  // ---- Export / Reset ----
+
+  String exportCsv() {
+    final buf = StringBuffer()
+      ..writeln('Date(IST),Time(IST),Space,Title,Category,Amount(INR),Payer,Source');
+    for (final e in _expenses) {
+      final ist = toIst(e.createdAtUtc);
+      final date =
+          '${ist.year}-${ist.month.toString().padLeft(2, '0')}-${ist.day.toString().padLeft(2, '0')}';
+      final time = formatIstTime(e.createdAtUtc);
+      final safeTitle = e.title.replaceAll(',', ' ');
+      buf.writeln(
+        '$date,$time,${e.space.label},$safeTitle,${e.category.label},${(e.amountPaise / 100).toStringAsFixed(2)},${e.payerName},${e.source.name}',
+      );
+    }
+    return buf.toString();
+  }
+
+  void resetSampleData() {
+    _personalBudgetPaise = 2500000;
+    _familyBudgetsPaise = seedFamilyBudgets();
+    _familyMembers = seedFamilyMembers();
+    _trips = seedTrips();
+    _expenses = seedExpenses();
+    _activeSpace = SpaceType.personal;
+    _activeTripId = kDefaultTripId;
+    _activeCategoryFilter = null;
+    _undoStack.clear();
+    _pendingDraft = null;
+    _persist();
+    notifyListeners();
+  }
+
+  void clearAllExpenses() {
+    _expenses = [];
+    _undoStack.clear();
+    _pendingDraft = null;
+    _persist();
+    notifyListeners();
+  }
+}
