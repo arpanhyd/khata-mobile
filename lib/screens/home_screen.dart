@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../widgets/budget_ring.dart';
 import '../widgets/expense_row.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/khata_logo.dart';
 import '../widgets/liquid_tap.dart';
 import '../widgets/odometer_text.dart';
 import '../widgets/trip_dialogs.dart';
@@ -113,24 +114,7 @@ class HomeScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(
                 children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: kc.primary,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '₹',
-                        style: TextStyle(
-                          color: kc.primaryFg,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  ),
+                  const KhataLogo(size: 32, showShadow: false),
                   const SizedBox(width: 8),
                   Text(
                     'Khata',

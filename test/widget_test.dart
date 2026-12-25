@@ -9,6 +9,9 @@ import 'package:khata_mobile/screens/app_shell.dart';
 import 'package:khata_mobile/services/app_updater.dart';
 import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
+import 'package:khata_mobile/widgets/khata_logo.dart';
+import 'package:khata_mobile/widgets/launch_splash.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('Money & Indian formatting (integer paise)', () {
@@ -90,7 +93,7 @@ void main() {
     late KhataStore store;
 
     setUp(() {
-      store = KhataStore();
+      store = KhataStore(seedSample: true);
     });
 
     test('"spent 250 on auto"', () {
@@ -241,7 +244,7 @@ void main() {
 
   group('KhataStore sorting invariant', () {
     test('keeps expenses sorted descending by createdAtUtc', () {
-      final store = KhataStore();
+      final store = KhataStore(seedSample: true);
       final older = Expense(
         id: 'old-1',
         space: SpaceType.personal,
@@ -284,7 +287,7 @@ void main() {
     });
 
     test('executes Gemini add_expense, split_expense, edit_expense, delete_expense, get_summary', () async {
-      final store = KhataStore();
+      final store = KhataStore(seedSample: true);
       await store.setGeminiApiKey('test-key-123');
 
       Future<GeminiHttpResponse> fakeResponse(String name, Map<String, dynamic> args) async {
@@ -384,7 +387,7 @@ void main() {
     });
 
     test('rejects invalid percentage split sum from AI and asks clarification', () async {
-      final store = KhataStore();
+      final store = KhataStore(seedSample: true);
       await store.setGeminiApiKey('test-key-123');
 
       final res = await GeminiBrain.process(
@@ -456,7 +459,7 @@ void main() {
     });
 
     test('updates trip name and budget and deletes trip cleanly with its expenses', () {
-      final store = KhataStore();
+      final store = KhataStore(seedSample: true);
       final manali = store.createTrip(
         name: 'Manali',
         budgetPaise: 1500000,
@@ -608,6 +611,63 @@ void main() {
         httpGet: (_) async => throw Exception('No network'),
       );
       expect(await offlineUpdater.checkForUpdate(), isNull);
+    });
+  });
+
+  group('Clean launch & Fluid logo splash transition', () {
+    test('KhataStore starts empty without default sample expenses or trips',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = KhataStore();
+      expect(store.allExpenses, isEmpty);
+      expect(store.trips, isEmpty);
+
+      await store.init();
+      expect(store.loaded, isTrue);
+      expect(store.allExpenses, isEmpty);
+      expect(store.trips, isEmpty);
+      expect(store.activeTripId, isNull);
+    });
+
+    testWidgets(
+        'KhataLaunchGate shows KhataLogo then fluidly transitions into AppShell',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = KhataStore();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildKhataTheme(Brightness.light),
+          home: KhataLaunchGate(
+            store: store,
+            minDisplayDuration: const Duration(milliseconds: 300),
+            transitionDuration: const Duration(milliseconds: 250),
+            child: AppShell(store: store),
+          ),
+        ),
+      );
+
+      // Splash logo & tagline are visible immediately on launch
+      expect(find.byType(KhataLogo), findsOneWidget);
+      expect(find.text('Your calm rupee & split ledger'), findsOneWidget);
+      expect(find.text('No expenses here yet'), findsNothing);
+
+      // Finish loading store and advance past splash hold + morph transition
+      await tester.runAsync(() => store.init());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // AppShell is now visible with clean empty ledger & header logo
+      expect(find.text('Your calm rupee & split ledger'), findsNothing);
+      expect(find.text('No expenses here yet'), findsOneWidget);
+      expect(find.byType(KhataLogo), findsOneWidget);
     });
   });
 }

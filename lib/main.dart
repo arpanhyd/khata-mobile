@@ -3,12 +3,19 @@ import 'package:flutter/services.dart';
 import 'core/theme.dart';
 import 'data/khata_store.dart';
 import 'screens/app_shell.dart';
+import 'widgets/launch_splash.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final store = KhataStore()..init();
-  runApp(KhataApp(store: store, enableUpdateCheck: true));
+  runApp(
+    KhataApp(
+      store: store,
+      enableUpdateCheck: true,
+      enableLaunchSplash: true,
+    ),
+  );
 }
 
 class KhataApp extends StatelessWidget {
@@ -16,23 +23,31 @@ class KhataApp extends StatelessWidget {
     super.key,
     required this.store,
     this.enableUpdateCheck = false,
+    this.enableLaunchSplash = false,
   });
 
   final KhataStore store;
   final bool enableUpdateCheck;
+  final bool enableLaunchSplash;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
+        final shell = AppShell(
+          store: store,
+          enableUpdateCheck: enableUpdateCheck,
+        );
         return MaterialApp(
           title: 'Khata',
           debugShowCheckedModeBanner: false,
           themeMode: store.themeMode,
           theme: buildKhataTheme(Brightness.light, store.themePalette),
           darkTheme: buildKhataTheme(Brightness.dark, store.themePalette),
-          home: AppShell(store: store, enableUpdateCheck: enableUpdateCheck),
+          home: enableLaunchSplash
+              ? KhataLaunchGate(store: store, child: shell)
+              : shell,
         );
       },
     );

@@ -55,6 +55,8 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _checkForUpdatesOnLaunch() async {
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
     final info = await AppUpdater().checkForUpdate();
     if (!mounted || info == null || !info.hasUpdate) return;
     await showAppUpdateDialog(context, info);

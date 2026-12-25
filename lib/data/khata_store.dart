@@ -16,6 +16,15 @@ class KhataStore extends ChangeNotifier {
   static const _kStorageKey = 'khata_mobile_state_v1';
   static const _kGeminiKeyStorageKey = 'khata_gemini_api_key_v1';
 
+  KhataStore({bool seedSample = false}) {
+    if (seedSample) {
+      _trips = seedTrips();
+      _expenses = seedExpenses()
+        ..sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
+      _activeTripId = kDefaultTripId;
+    }
+  }
+
   SharedPreferences? _prefs;
   bool _loaded = false;
   Future<void> _persistChain = Future<void>.value();
@@ -26,12 +35,11 @@ class KhataStore extends ChangeNotifier {
   int _personalBudgetPaise = 2500000; // ₹25,000
   Map<ExpenseCategory, int> _familyBudgetsPaise = seedFamilyBudgets();
   List<String> _familyMembers = seedFamilyMembers();
-  List<Trip> _trips = seedTrips();
-  List<Expense> _expenses = seedExpenses()
-    ..sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
+  List<Trip> _trips = [];
+  List<Expense> _expenses = [];
 
   SpaceType _activeSpace = SpaceType.personal;
-  String? _activeTripId = kDefaultTripId;
+  String? _activeTripId;
   ExpenseCategory? _activeCategoryFilter;
   String? _highlightedExpenseId;
   String? _lastTouchedExpenseId;

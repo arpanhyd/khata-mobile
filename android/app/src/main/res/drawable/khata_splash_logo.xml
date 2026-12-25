@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Emerald Squircle -->
+    <path
+        android:fillColor="#0E8A64"
+        android:pathData="M27,0 L69,0 C84,0 96,12 96,27 L96,69 C96,84 84,96 69,96 L27,96 C12,96 0,84 0,69 L0,27 C0,12 12,0 27,0 Z" />
+    <!-- Subtle Ledger Ribbon -->
+    <path
+        android:fillColor="#38FFFFFF"
+        android:pathData="M66,0 L81,0 L81,28 L73.5,21 L66,28 Z" />
+    <!-- Top & Middle Rupee Bars -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,29 L66,29 M30,42.5 L66,42.5" />
+    <!-- Rupee Bowl & Foot -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40.5,29 L47,29 C62,29 62,56.5 41.5,56.5 L30,56.5 L58.5,74" />
+</vector>
