@@ -43,6 +43,7 @@ class _KhataLaunchGateState extends State<KhataLaunchGate>
   late final Animation<double> _splashFade;
   late final Animation<double> _splashScale;
 
+  final GlobalKey _appChildKey = GlobalKey();
   Timer? _minHoldTimer;
   bool _minTimeElapsed = false;
   bool _transitionStarted = false;
@@ -130,8 +131,9 @@ class _KhataLaunchGateState extends State<KhataLaunchGate>
 
   @override
   Widget build(BuildContext context) {
+    final keyedChild = KeyedSubtree(key: _appChildKey, child: widget.child);
     if (_splashDone) {
-      return widget.child;
+      return keyedChild;
     }
 
     final kc = context.khata;
@@ -147,7 +149,7 @@ class _KhataLaunchGateState extends State<KhataLaunchGate>
                 position: _appSlide,
                 child: ScaleTransition(
                   scale: _appScale,
-                  child: widget.child,
+                  child: keyedChild,
                 ),
               ),
             ),
