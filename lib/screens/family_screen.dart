@@ -3,6 +3,7 @@ import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
+import '../widgets/budget_dialogs.dart';
 import '../widgets/budget_ring.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/liquid_tap.dart';
@@ -14,15 +15,7 @@ class FamilyScreen extends StatelessWidget {
   final KhataStore store;
 
   void _editCategoryBudget(BuildContext context, ExpenseCategory cat) {
-    final current = store.familyBudgetsPaise[cat] ?? 500000;
-    showDialog<void>(
-      context: context,
-      builder: (_) => _EditCategoryBudgetDialog(
-        category: cat,
-        initialRupees: (current ~/ 100).toString(),
-        onSave: (paise) => store.updateFamilyCategoryBudget(cat, paise),
-      ),
-    );
+    showEditFamilyCategoryBudgetDialog(context, store, cat);
   }
 
   void _addMemberDialog(BuildContext context) {
@@ -144,19 +137,53 @@ class FamilyScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        'of ${formatINR(familyBudget)} monthly budget',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: kc.inkMuted,
+                      LiquidTap(
+                        borderRadius: BorderRadius.circular(999),
+                        pressScale: 0.96,
+                        onTap: () => showEditFamilyBudgetsSheet(context, store),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: kc.surfaceTonal,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'of ${formatINR(familyBudget)} budget',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: kc.inkMuted,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 13,
+                                color: kc.primary,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                BudgetRing(percent: pct, size: 80),
+                LiquidTap(
+                  borderRadius: BorderRadius.circular(999),
+                  pressScale: 0.94,
+                  onTap: () => showEditFamilyBudgetsSheet(context, store),
+                  child: BudgetRing(percent: pct, size: 80),
+                ),
               ],
             ),
           ),
@@ -328,75 +355,6 @@ class FamilyScreen extends StatelessWidget {
           }),
         ],
       ),
-    );
-  }
-}
-
-class _EditCategoryBudgetDialog extends StatefulWidget {
-  const _EditCategoryBudgetDialog({
-    required this.category,
-    required this.initialRupees,
-    required this.onSave,
-  });
-
-  final ExpenseCategory category;
-  final String initialRupees;
-  final ValueChanged<int> onSave;
-
-  @override
-  State<_EditCategoryBudgetDialog> createState() =>
-      _EditCategoryBudgetDialogState();
-}
-
-class _EditCategoryBudgetDialogState extends State<_EditCategoryBudgetDialog> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialRupees);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final kc = context.khata;
-    return AlertDialog(
-      backgroundColor: kc.surface,
-      title: Text('${widget.category.label} budget'),
-      content: TextField(
-        controller: _ctrl,
-        keyboardType: TextInputType.number,
-        autofocus: true,
-        decoration: const InputDecoration(
-          prefixText: '₹ ',
-          labelText: 'Monthly limit',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: kc.primary,
-            foregroundColor: kc.primaryFg,
-          ),
-          onPressed: () {
-            final paise = parseRupeesToPaise(_ctrl.text);
-            if (paise > 0) widget.onSave(paise);
-            Navigator.pop(context);
-          },
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

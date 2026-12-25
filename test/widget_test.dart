@@ -10,6 +10,7 @@ import 'package:khata_mobile/services/app_updater.dart';
 import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
 import 'package:khata_mobile/services/sms_tx_parser.dart';
+import 'package:khata_mobile/widgets/budget_dialogs.dart';
 import 'package:khata_mobile/widgets/khata_logo.dart';
 import 'package:khata_mobile/widgets/launch_splash.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1014,6 +1015,61 @@ void main() {
       expect(store.trips, isEmpty);
       expect(store.allExpenses.length, 1);
       expect(store.allExpenses.first.id, 'user-1');
+    });
+  });
+
+  group('Direct Budget Editing (Me, Family & Trips)', () {
+    test('parseBudgetInputToPaise supports commas, spaces, k, and L/lac', () {
+      expect(parseBudgetInputToPaise('25000'), 2500000);
+      expect(parseBudgetInputToPaise('₹ 25,000'), 2500000);
+      expect(parseBudgetInputToPaise('15k'), 1500000);
+      expect(parseBudgetInputToPaise('1.5L'), 15000000);
+      expect(parseBudgetInputToPaise('1.2 lac'), 12000000);
+      expect(parseBudgetInputToPaise('abc'), 0);
+    });
+
+    test('updateFamilyTotalBudget scales category budgets cleanly to exact total', () {
+      final store = KhataStore();
+      store.updateFamilyTotalBudget(4500000); // ₹45,000
+      expect(store.familyTotalBudgetPaise, 4500000);
+    });
+
+    testWidgets('Home hero budget pill opens Personal & Family budget editors',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = KhataStore();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildKhataTheme(Brightness.light),
+          home: AppShell(store: store),
+        ),
+      );
+      await tester.pump();
+
+      // Tap "of ₹25,000 budget" on Me space
+      expect(find.text('of ₹25,000 budget'), findsOneWidget);
+      await tester.tap(find.text('of ₹25,000 budget'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Personal monthly budget'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '35k');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(store.personalBudgetPaise, 3500000);
+      expect(find.text('of ₹35,000 budget'), findsOneWidget);
+
+      // Switch to Family tab on Home and tap its budget pill
+      await tester.tap(find.text('Family').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('of ₹'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Family Budgets'), findsOneWidget);
     });
   });
 }

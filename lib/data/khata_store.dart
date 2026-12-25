@@ -515,6 +515,20 @@ class KhataStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateFamilyTotalBudget(int totalPaise) {
+    if (totalPaise <= 0) return;
+    final oldMap = {
+      for (final c in ExpenseCategory.values)
+        c.name: _familyBudgetsPaise[c] ?? 500000,
+    };
+    final scaled = scaleSplitsProportionally(totalPaise, oldMap);
+    _familyBudgetsPaise = {
+      for (final c in ExpenseCategory.values) c: scaled[c.name] ?? 0,
+    };
+    _persist();
+    notifyListeners();
+  }
+
   void addFamilyMember(String name) {
     final clean = name.trim();
     if (clean.isEmpty) return;

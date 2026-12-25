@@ -4,6 +4,7 @@ import '../core/money.dart';
 import '../core/theme.dart';
 import '../data/khata_store.dart';
 import '../models/models.dart';
+import '../widgets/budget_dialogs.dart';
 import '../widgets/budget_ring.dart';
 import '../widgets/expense_row.dart';
 import '../widgets/glass_surface.dart';
@@ -296,12 +297,47 @@ class HomeScreen extends StatelessWidget {
                                       spacing: 8,
                                       runSpacing: 4,
                                       children: [
-                                        Text(
-                                          'of ${formatINR(budgetPaise)} budget',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: kc.inkMuted,
+                                        LiquidTap(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          pressScale: 0.96,
+                                          onTap: () =>
+                                              showEditSpaceBudget(context, store),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: kc.surfaceTonal,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    'of ${formatINR(budgetPaise)} budget',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: kc.inkMuted,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Icon(
+                                                  Icons.edit_rounded,
+                                                  size: 13,
+                                                  color: kc.primary,
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                         Container(
@@ -329,7 +365,12 @@ class HomeScreen extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              BudgetRing(percent: percent),
+                              LiquidTap(
+                                borderRadius: BorderRadius.circular(999),
+                                pressScale: 0.94,
+                                onTap: () => showEditSpaceBudget(context, store),
+                                child: BudgetRing(percent: percent),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 16),

@@ -6,6 +6,7 @@ import '../data/khata_store.dart';
 import '../services/app_updater.dart';
 import '../services/gemini_brain.dart';
 import '../widgets/auto_capture_card.dart';
+import '../widgets/budget_dialogs.dart';
 import '../widgets/gemini_key_dialog.dart';
 import '../widgets/liquid_tap.dart';
 import '../widgets/notifications_card.dart';
@@ -16,13 +17,7 @@ class SettingsScreen extends StatelessWidget {
   final KhataStore store;
 
   void _editPersonalBudget(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => _EditPersonalBudgetDialog(
-        initialRupees: (store.personalBudgetPaise ~/ 100).toString(),
-        onSave: store.updatePersonalBudget,
-      ),
-    );
+    showEditPersonalBudgetDialog(context, store);
   }
 
   void _confirmClearAll(BuildContext context) {
@@ -391,72 +386,6 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _EditPersonalBudgetDialog extends StatefulWidget {
-  const _EditPersonalBudgetDialog({
-    required this.initialRupees,
-    required this.onSave,
-  });
-
-  final String initialRupees;
-  final ValueChanged<int> onSave;
-
-  @override
-  State<_EditPersonalBudgetDialog> createState() =>
-      _EditPersonalBudgetDialogState();
-}
-
-class _EditPersonalBudgetDialogState extends State<_EditPersonalBudgetDialog> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialRupees);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final kc = context.khata;
-    return AlertDialog(
-      backgroundColor: kc.surface,
-      title: const Text('Personal monthly budget'),
-      content: TextField(
-        controller: _ctrl,
-        keyboardType: TextInputType.number,
-        autofocus: true,
-        decoration: const InputDecoration(
-          prefixText: '₹ ',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: kc.primary,
-            foregroundColor: kc.primaryFg,
-          ),
-          onPressed: () {
-            final paise = parseRupeesToPaise(_ctrl.text);
-            if (paise > 0) widget.onSave(paise);
-            Navigator.pop(context);
-          },
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme.dart';
 
-const String kKhataAppVersion = '1.3.1';
+const String kKhataAppVersion = '1.3.2';
 const String kKhataGitHubRepo = 'arpanhyd/khata-mobile';
 
 typedef UpdaterHttpGet =
