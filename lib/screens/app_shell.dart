@@ -7,6 +7,7 @@ import '../data/khata_store.dart';
 import '../models/models.dart';
 import '../services/app_updater.dart';
 import '../services/auto_capture_service.dart';
+import '../services/notification_service.dart';
 import '../services/sms_tx_parser.dart';
 import '../widgets/add_expense_sheet.dart';
 import '../widgets/ambient_background.dart';
@@ -104,8 +105,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Future<void> _checkForUpdatesOnLaunch() async {
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (!mounted) return;
+    if (!widget.store.askedNotifPermission) {
+      await widget.store.markNotifPermissionPrompted();
+      await NotificationService.requestPermission();
+    }
+    if (!mounted) return;
     final info = await AppUpdater().checkForUpdate();
     if (!mounted || info == null || !info.hasUpdate) return;
+    if (widget.store.notifUpdatesEnabled) {
+      await NotificationService.showUpdateNotification(info);
+    }
+    if (!mounted) return;
     await showAppUpdateDialog(context, info);
   }
 

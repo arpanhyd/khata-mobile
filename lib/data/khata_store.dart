@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../models/models.dart';
 import '../services/auto_capture_service.dart';
 import '../services/gemini_brain.dart';
+import '../services/notification_service.dart';
 import '../services/sms_tx_parser.dart';
 import 'seed_data.dart';
 
@@ -19,7 +20,10 @@ class KhataStore extends ChangeNotifier {
   static const _kStorageKey = 'khata_mobile_state_v1';
   static const _kGeminiKeyStorageKey = 'khata_gemini_api_key_v1';
 
-  KhataStore({bool seedSample = false}) {
+  KhataStore({
+    bool seedSample = false,
+    NotificationDispatchFn? notificationDispatcher,
+  }) : _notificationDispatcher = notificationDispatcher {
     if (seedSample) {
       _trips = seedTrips();
       _expenses = seedExpenses()
@@ -28,6 +32,7 @@ class KhataStore extends ChangeNotifier {
     }
   }
 
+  final NotificationDispatchFn? _notificationDispatcher;
   SharedPreferences? _prefs;
   bool _loaded = false;
   Future<void> _persistChain = Future<void>.value();
@@ -36,6 +41,12 @@ class KhataStore extends ChangeNotifier {
   bool _autoNotifEnabled = false;
   bool _autoSmsEnabled = false;
   bool _autoGeminiUnknownEnabled = false;
+  bool _notifUpdatesEnabled = true;
+  bool _notifBudgetsEnabled = true;
+  bool _notifAutoLogEnabled = true;
+  bool _notifDailyRecapEnabled = true;
+  bool _askedNotifPermission = false;
+  List<String> _sentBudgetAlertKeys = [];
   List<String> _autoDedupTokens = [];
   final Set<String> _inflightAutoTokens = {};
   ThemeMode _themeMode = ThemeMode.system;
@@ -60,6 +71,11 @@ class KhataStore extends ChangeNotifier {
   bool get autoNotifEnabled => _autoNotifEnabled;
   bool get autoSmsEnabled => _autoSmsEnabled;
   bool get autoGeminiUnknownEnabled => _autoGeminiUnknownEnabled;
+  bool get notifUpdatesEnabled => _notifUpdatesEnabled;
+  bool get notifBudgetsEnabled => _notifBudgetsEnabled;
+  bool get notifAutoLogEnabled => _notifAutoLogEnabled;
+  bool get notifDailyRecapEnabled => _notifDailyRecapEnabled;
+  bool get askedNotifPermission => _askedNotifPermission;
   ThemeMode get themeMode => _themeMode;
   KhataThemePalette get themePalette => _themePalette;
   int get personalBudgetPaise => _personalBudgetPaise;
@@ -145,6 +161,17 @@ class KhataStore extends ChangeNotifier {
         _autoSmsEnabled = (json['autoSmsEnabled'] as bool?) ?? false;
         _autoGeminiUnknownEnabled =
             (json['autoGeminiUnknownEnabled'] as bool?) ?? false;
+        _notifUpdatesEnabled = (json['notifUpdatesEnabled'] as bool?) ?? true;
+        _notifBudgetsEnabled = (json['notifBudgetsEnabled'] as bool?) ?? true;
+        _notifAutoLogEnabled = (json['notifAutoLogEnabled'] as bool?) ?? true;
+        _notifDailyRecapEnabled =
+            (json['notifDailyRecapEnabled'] as bool?) ?? true;
+        _askedNotifPermission =
+            (json['askedNotifPermission'] as bool?) ?? false;
+        final rawAlerts = json['sentBudgetAlertKeys'] as List<dynamic>?;
+        if (rawAlerts != null) {
+          _sentBudgetAlertKeys = rawAlerts.map((e) => e.toString()).toList();
+        }
         final rawDedup = json['autoDedupTokens'] as List<dynamic>?;
         if (rawDedup != null) {
           _autoDedupTokens = rawDedup.map((e) => e.toString()).toList();
@@ -158,6 +185,13 @@ class KhataStore extends ChangeNotifier {
       smsEnabled: _autoSmsEnabled,
       notifEnabled: _autoNotifEnabled,
     );
+    await NotificationService.setConfig(
+      updatesEnabled: _notifUpdatesEnabled,
+      budgetsEnabled: _notifBudgetsEnabled,
+      autoLogNotifEnabled: _notifAutoLogEnabled,
+      dailyRecapEnabled: _notifDailyRecapEnabled,
+    );
+    await _syncDailySnapshotOnly();
     _loaded = true;
     notifyListeners();
   }
@@ -191,6 +225,12 @@ class KhataStore extends ChangeNotifier {
       'autoNotifEnabled': _autoNotifEnabled,
       'autoSmsEnabled': _autoSmsEnabled,
       'autoGeminiUnknownEnabled': _autoGeminiUnknownEnabled,
+      'notifUpdatesEnabled': _notifUpdatesEnabled,
+      'notifBudgetsEnabled': _notifBudgetsEnabled,
+      'notifAutoLogEnabled': _notifAutoLogEnabled,
+      'notifDailyRecapEnabled': _notifDailyRecapEnabled,
+      'askedNotifPermission': _askedNotifPermission,
+      'sentBudgetAlertKeys': List<String>.from(_sentBudgetAlertKeys),
       'autoDedupTokens': List<String>.from(_autoDedupTokens),
     });
     _persistChain = _persistChain.then((_) async {
@@ -355,6 +395,7 @@ class KhataStore extends ChangeNotifier {
       _activeCategoryFilter = null;
     }
     _persist();
+    _syncNotificationsAndCheckBudgets(touchedExpense: expense);
     notifyListeners();
     return expense;
   }
@@ -373,6 +414,7 @@ class KhataStore extends ChangeNotifier {
       }
     });
     _persist();
+    _syncNotificationsAndCheckBudgets(touchedExpense: updated);
     notifyListeners();
   }
 
@@ -382,6 +424,7 @@ class KhataStore extends ChangeNotifier {
     final removed = _expenses.removeAt(idx);
     _undoStack.add(_DeletedRecord(removed, idx));
     _persist();
+    _syncDailySnapshotOnly();
     notifyListeners();
     return removed;
   }
@@ -737,5 +780,147 @@ class KhataStore extends ChangeNotifier {
       if (exp != null) added.add(exp);
     }
     return added;
+  }
+
+  // ---- Important Notifications & Budget Alerts ----
+
+  Future<void> setNotificationConfig({
+    bool? updatesEnabled,
+    bool? budgetsEnabled,
+    bool? autoLogEnabled,
+    bool? dailyRecapEnabled,
+  }) async {
+    if (updatesEnabled != null) _notifUpdatesEnabled = updatesEnabled;
+    if (budgetsEnabled != null) _notifBudgetsEnabled = budgetsEnabled;
+    if (autoLogEnabled != null) _notifAutoLogEnabled = autoLogEnabled;
+    if (dailyRecapEnabled != null) _notifDailyRecapEnabled = dailyRecapEnabled;
+    await NotificationService.setConfig(
+      updatesEnabled: _notifUpdatesEnabled,
+      budgetsEnabled: _notifBudgetsEnabled,
+      autoLogNotifEnabled: _notifAutoLogEnabled,
+      dailyRecapEnabled: _notifDailyRecapEnabled,
+    );
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> markNotifPermissionPrompted() async {
+    if (_askedNotifPermission) return;
+    _askedNotifPermission = true;
+    await _persist();
+  }
+
+  Future<void> _syncDailySnapshotOnly() async {
+    final currentIst = nowIst();
+    final dayKey = istDayKey(currentIst);
+    var todayTotalPaise = 0;
+    var todayCount = 0;
+    for (final e in _expenses) {
+      if (e.isSettlement) continue;
+      if (istDayKey(e.createdAtUtc) == dayKey) {
+        todayTotalPaise += e.amountPaise;
+        todayCount++;
+      }
+    }
+    await NotificationService.updateDailySnapshot(
+      dayKey: dayKey,
+      totalText: formatINR(todayTotalPaise),
+      count: todayCount,
+    );
+  }
+
+  void _syncNotificationsAndCheckBudgets({Expense? touchedExpense}) {
+    _syncDailySnapshotOnly();
+    if (!_notifBudgetsEnabled || touchedExpense == null) return;
+    if (touchedExpense.isSettlement) return;
+
+    final currentIst = nowIst();
+    final monthKey =
+        '${currentIst.year}-${currentIst.month.toString().padLeft(2, '0')}';
+
+    String scopeKey;
+    String scopeLabel;
+    int spentPaise;
+    int budgetPaise;
+
+    switch (touchedExpense.space) {
+      case SpaceType.personal:
+        scopeKey = 'personal:$monthKey';
+        scopeLabel = 'Personal';
+        spentPaise = monthTotalPaise(SpaceType.personal);
+        budgetPaise = _personalBudgetPaise;
+      case SpaceType.family:
+        scopeKey = 'family:$monthKey';
+        scopeLabel = 'Family';
+        spentPaise = monthTotalPaise(SpaceType.family);
+        budgetPaise = familyTotalBudgetPaise;
+      case SpaceType.trip:
+        final trip = tripById(touchedExpense.tripId);
+        if (trip == null) return;
+        scopeKey = 'trip:${trip.id}';
+        scopeLabel = trip.name;
+        spentPaise = monthTotalPaise(SpaceType.trip, tripId: trip.id);
+        budgetPaise = trip.budgetPaise;
+    }
+
+    if (budgetPaise <= 0) return;
+    final pct = (spentPaise * 100) ~/ budgetPaise;
+
+    final key100 = '$scopeKey:100';
+    final key80 = '$scopeKey:80';
+
+    if (pct >= 100 && !_sentBudgetAlertKeys.contains(key100)) {
+      _sentBudgetAlertKeys.add(key100);
+      if (!_sentBudgetAlertKeys.contains(key80)) {
+        _sentBudgetAlertKeys.add(key80);
+      }
+      _trimAlertKeys();
+      _persist();
+      _dispatchNotification(
+        channelId: NotificationService.channelAlerts,
+        id: 8000 + (scopeKey.hashCode & 0x3FF),
+        title: '$scopeLabel budget exceeded ($pct%)',
+        body:
+            'Spent ${formatINR(spentPaise)} of ${formatINR(budgetPaise)} budget.',
+      );
+    } else if (pct >= 80 && pct < 100 && !_sentBudgetAlertKeys.contains(key80)) {
+      _sentBudgetAlertKeys.add(key80);
+      _trimAlertKeys();
+      _persist();
+      final left = budgetPaise - spentPaise;
+      _dispatchNotification(
+        channelId: NotificationService.channelAlerts,
+        id: 8000 + (scopeKey.hashCode & 0x3FF),
+        title: '$scopeLabel budget at $pct%',
+        body:
+            '${formatINR(left)} left out of ${formatINR(budgetPaise)} budget.',
+      );
+    }
+  }
+
+  void _trimAlertKeys() {
+    if (_sentBudgetAlertKeys.length > 60) {
+      _sentBudgetAlertKeys =
+          _sentBudgetAlertKeys.sublist(_sentBudgetAlertKeys.length - 60);
+    }
+  }
+
+  void _dispatchNotification({
+    required String channelId,
+    required int id,
+    required String title,
+    required String body,
+  }) {
+    final dispatcher = _notificationDispatcher;
+    if (dispatcher != null) {
+      dispatcher(channelId: channelId, id: id, title: title, body: body);
+    } else {
+      NotificationService.showLocalNotification(
+        channelId: channelId,
+        id: id,
+        title: title,
+        body: body,
+      );
+    }
   }
 }

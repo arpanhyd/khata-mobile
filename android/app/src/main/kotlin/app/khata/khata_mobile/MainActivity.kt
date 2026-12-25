@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.provider.Telephony
 import androidx.core.app.ActivityCompat
@@ -18,13 +19,17 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "app.khata.khata_mobile/auto_capture"
         private const val EVENT_CHANNEL = "app.khata.khata_mobile/auto_capture_stream"
+        private const val NOTIF_CHANNEL = "app.khata.khata_mobile/notifications"
         private const val SMS_PERMISSION_REQUEST_CODE = 4207
+        private const val NOTIF_PERMISSION_REQUEST_CODE = 4208
     }
 
     private var pendingSmsPermissionResult: MethodChannel.Result? = null
+    private var pendingNotifPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        KhataNotifier.ensureChannels(this)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -102,6 +107,75 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getStatus" -> result.success(KhataNotifier.getStatusMap(this))
+
+                    "requestPermission" -> {
+                        if (KhataNotifier.hasPermission(this)) {
+                            result.success(true)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pendingNotifPermissionResult?.success(false)
+                            pendingNotifPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                NOTIF_PERMISSION_REQUEST_CODE,
+                            )
+                        } else {
+                            result.success(true)
+                        }
+                    }
+
+                    "setConfig" -> {
+                        KhataNotifier.setConfig(
+                            context = this,
+                            updatesEnabled = call.argument<Boolean>("updatesEnabled") ?: true,
+                            budgetsEnabled = call.argument<Boolean>("budgetsEnabled") ?: true,
+                            autoLogNotifEnabled =
+                                call.argument<Boolean>("autoLogNotifEnabled") ?: true,
+                            dailyRecapEnabled =
+                                call.argument<Boolean>("dailyRecapEnabled") ?: true,
+                            installedVersion =
+                                call.argument<String>("installedVersion") ?: "1.3.0",
+                        )
+                        result.success(true)
+                    }
+
+                    "showLocalNotification" -> {
+                        val channelId = call.argument<String>("channelId")
+                            ?: KhataNotifier.CHANNEL_ALERTS
+                        val id = call.argument<Int>("id") ?: 1001
+                        val title = call.argument<String>("title") ?: "Khata"
+                        val body = call.argument<String>("body") ?: ""
+                        val actionUrl = call.argument<String>("actionUrl")
+                        result.success(
+                            KhataNotifier.showNotification(
+                                context = this,
+                                channelId = channelId,
+                                notificationId = id,
+                                title = title,
+                                body = body,
+                                actionUrl = actionUrl,
+                            ),
+                        )
+                    }
+
+                    "updateDailySnapshot" -> {
+                        KhataNotifier.updateDailySnapshot(
+                            context = this,
+                            dayKey = call.argument<String>("dayKey") ?: "",
+                            totalText = call.argument<String>("totalText") ?: "₹0",
+                            count = call.argument<Int>("count") ?: 0,
+                        )
+                        result.success(true)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(
                 object : EventChannel.StreamHandler {
@@ -124,10 +198,16 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == SMS_PERMISSION_REQUEST_CODE) {
-            val granted = hasSmsPermission()
-            pendingSmsPermissionResult?.success(granted)
-            pendingSmsPermissionResult = null
+        when (requestCode) {
+            SMS_PERMISSION_REQUEST_CODE -> {
+                pendingSmsPermissionResult?.success(hasSmsPermission())
+                pendingSmsPermissionResult = null
+            }
+
+            NOTIF_PERMISSION_REQUEST_CODE -> {
+                pendingNotifPermissionResult?.success(KhataNotifier.hasPermission(this))
+                pendingNotifPermissionResult = null
+            }
         }
     }
 

@@ -88,6 +88,7 @@ object AutoExpenseInbox {
         }
 
         prefs.edit().putString(KEY_PENDING, trimmed.toString()).apply()
+        KhataNotifier.notifyBackgroundAutoCapture(context, cleanBody)
     }
 
     @Synchronized

@@ -8,6 +8,7 @@ import '../services/gemini_brain.dart';
 import '../widgets/auto_capture_card.dart';
 import '../widgets/gemini_key_dialog.dart';
 import '../widgets/liquid_tap.dart';
+import '../widgets/notifications_card.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store});
@@ -254,6 +255,9 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 12),
 
           AutoCaptureCard(store: store),
+          const SizedBox(height: 12),
+
+          NotificationsCard(store: store),
           const SizedBox(height: 12),
 
           _tile(

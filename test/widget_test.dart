@@ -835,4 +835,98 @@ void main() {
       expect(store.allExpenses.length, 1);
     });
   });
+
+  group('Important Notifications & Budget Alerts', () {
+    test('fires 80% and 100% budget alerts once per threshold per month', () async {
+      SharedPreferences.setMockInitialValues({});
+      final sent = <({String title, String body})>[];
+      final store = KhataStore(
+        notificationDispatcher: ({
+          required String channelId,
+          required int id,
+          required String title,
+          required String body,
+          String? actionUrl,
+        }) async {
+          sent.add((title: title, body: body));
+          return true;
+        },
+      );
+      await store.init();
+      store.updatePersonalBudget(100000); // ₹1,000 budget
+
+      final now = DateTime.now().toUtc();
+      // 70% -> no notification yet
+      store.addExpense(
+        Expense(
+          id: 'b-1',
+          space: SpaceType.personal,
+          title: 'Rent share',
+          category: ExpenseCategory.bills,
+          amountPaise: 70000,
+          payerName: 'You',
+          createdAtUtc: now,
+        ),
+      );
+      expect(sent, isEmpty);
+
+      // 85% -> fires 80% warning once
+      store.addExpense(
+        Expense(
+          id: 'b-2',
+          space: SpaceType.personal,
+          title: 'Dinner',
+          category: ExpenseCategory.food,
+          amountPaise: 15000,
+          payerName: 'You',
+          createdAtUtc: now,
+        ),
+      );
+      expect(sent.length, 1);
+      expect(sent.first.title, 'Personal budget at 85%');
+
+      // 90% -> same 80-99% bucket, must not spam
+      store.addExpense(
+        Expense(
+          id: 'b-3',
+          space: SpaceType.personal,
+          title: 'Chai',
+          category: ExpenseCategory.food,
+          amountPaise: 5000,
+          payerName: 'You',
+          createdAtUtc: now,
+        ),
+      );
+      expect(sent.length, 1);
+
+      // 110% -> fires 100% exceeded once
+      store.addExpense(
+        Expense(
+          id: 'b-4',
+          space: SpaceType.personal,
+          title: 'Shopping',
+          category: ExpenseCategory.shopping,
+          amountPaise: 20000,
+          payerName: 'You',
+          createdAtUtc: now,
+        ),
+      );
+      expect(sent.length, 2);
+      expect(sent[1].title, 'Personal budget exceeded (110%)');
+
+      // 120% -> already notified exceeded this month, must not spam
+      store.addExpense(
+        Expense(
+          id: 'b-5',
+          space: SpaceType.personal,
+          title: 'Snacks',
+          category: ExpenseCategory.food,
+          amountPaise: 10000,
+          payerName: 'You',
+          createdAtUtc: now,
+        ),
+      );
+      expect(sent.length, 2);
+    });
+  });
 }
