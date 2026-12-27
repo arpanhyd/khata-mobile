@@ -15,6 +15,7 @@
 [![Tests](https://img.shields.io/badge/tests-47%20passing-22c55e)](test/widget_test.dart)
 [![Platform](https://img.shields.io/badge/platform-Android%20arm64-0d9488)](https://github.com/arpanhyd/khata-mobile/releases/latest)
 [![Privacy](https://img.shields.io/badge/privacy-100%25%20on--device-1a1916)](SECURITY.md)
+[![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-b45309)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 
 <br />
@@ -153,6 +154,7 @@ khata-mobile/
 ├── test/                   # 47 unit & widget tests (incl. 360px overflow & Simple Mode)
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
+├── LICENSE
 └── SECURITY.md
 ```
 

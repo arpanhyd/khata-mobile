@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Proprietary and confidential. Unauthorized copying, modification,
+// distribution, or reuse of this file, via any medium, is strictly prohibited.
+
 /// Integer-paise Indian currency formatting, Asia/Kolkata (IST) time helpers,
 /// exact split math, minimum-cash-flow settlement solver, and UPI URI builder.
 ///

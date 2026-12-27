@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Proprietary and confidential. Unauthorized copying, modification,
+// distribution, or reuse of this file, via any medium, is strictly prohibited.
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Proprietary and confidential. Unauthorized copying, modification,
+// distribution, or reuse of this file, via any medium, is strictly prohibited.
+
 package app.khata.khata_mobile
 
 import android.app.Notification

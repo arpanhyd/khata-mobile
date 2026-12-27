@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Proprietary and confidential. Unauthorized copying, modification,
+// distribution, or reuse of this file, via any medium, is strictly prohibited.
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1264,15 +1268,33 @@ void main() {
       );
       expect(find.text('Auto-update via Obtainium'), findsOneWidget);
 
-      // Scroll back to top and toggle Parent Simple Mode on
+      // Verify copyright footer is visible in Settings about card
       await tester.scrollUntilVisible(
-        find.text('Simple Mode (Parents)'),
-        -300,
+        find.text('© 2026 Khata.ai. All rights reserved.'),
+        250,
         scrollable: find.descendant(
           of: find.byType(SettingsScreen),
           matching: find.byType(Scrollable),
         ).first,
       );
+      expect(find.text('© 2026 Khata.ai. All rights reserved.'), findsOneWidget);
+
+      // Scroll all the way back to top and toggle Parent Simple Mode on
+      final settingsScroll = find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Simple Mode (Parents)'),
+        -350,
+        scrollable: settingsScroll,
+      );
+      await tester.drag(settingsScroll, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(Switch).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
       expect(store.simpleMode, isTrue);

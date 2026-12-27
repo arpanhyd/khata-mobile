@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Proprietary and confidential. Unauthorized copying, modification,
+// distribution, or reuse of this file, via any medium, is strictly prohibited.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/money.dart';
@@ -385,6 +389,18 @@ class SettingsScreen extends StatelessWidget {
                     weight: FontWeight.w500,
                     height: 1.5,
                     color: kc.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Divider(height: 1, color: kc.divider),
+                const SizedBox(height: 10),
+                Text(
+                  '© 2026 Khata.ai. All rights reserved.',
+                  style: KhataType.mono(
+                    fontSize: 10.5,
+                    weight: FontWeight.w600,
+                    letterSpacing: 0.3,
+                    color: kc.inkSubtle,
                   ),
                 ),
               ],
