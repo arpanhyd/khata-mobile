@@ -79,8 +79,11 @@ jobs:
       - name: Build signed release APK
         run: flutter build apk --release --target-platform android-arm64
 
-      - name: Package APK asset
-        run: cp build/app/outputs/flutter-apk/app-release.apk "Khata-${{ steps.meta.outputs.tag }}.apk"
+      - name: Package APK asset & checksum
+        run: |
+          APK="Khata-${{ steps.meta.outputs.tag }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
 
       - name: Create or update GitHub Release
         env:
@@ -89,11 +92,12 @@ jobs:
         run: |
           APK="Khata-${TAG}.apk"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$APK" SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$APK" SHA256SUMS.txt \
               --title "Khata ${TAG}" \
-              --generate-notes
+              --generate-notes \
+              --latest
           fi
 
       - name: Clean up signing secrets

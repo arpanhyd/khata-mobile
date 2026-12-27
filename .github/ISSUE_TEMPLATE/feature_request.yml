@@ -1,0 +1,19 @@
+name: Feature Request
+description: Suggest an improvement, theme, parser phrase, or parent-friendly idea for Khata.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What would make Khata better for you or your family?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how it should look or behave while keeping Khata 100% private and on-device.
+    validations:
+      required: true
