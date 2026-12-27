@@ -56,6 +56,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final kc = context.khata;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final simple = store.simpleMode;
 
     return SafeArea(
       bottom: false,
@@ -64,18 +65,79 @@ class SettingsScreen extends StatelessWidget {
         children: [
           Text(
             'Settings',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
+            style: KhataType.display(
+              fontSize: 32,
               color: kc.ink,
+              letterSpacing: -0.3,
             ),
           ),
+          const SizedBox(height: 2),
           Text(
-            'Stored privately on this device · Asia/Kolkata (IST)',
-            style: TextStyle(fontSize: 13, color: kc.inkMuted),
+            'STORED PRIVATELY ON-DEVICE · ASIA/KOLKATA (IST)',
+            style: KhataType.mono(
+              fontSize: 10,
+              color: kc.inkSubtle,
+              letterSpacing: 0.7,
+            ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
+
+          // Parent Simple Mode card
+          _card(
+            kc: kc,
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: simple ? kc.primarySoft : kc.surfaceTonal,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.text_increase_rounded,
+                    color: simple ? kc.primary : kc.inkMuted,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Simple Mode (Parents)',
+                        style: KhataType.ui(
+                          fontSize: 15,
+                          weight: FontWeight.w800,
+                          color: kc.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Larger text & hides AI, CSV, and developer options',
+                        style: KhataType.ui(
+                          fontSize: 12,
+                          weight: FontWeight.w500,
+                          color: kc.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Switch.adaptive(
+                  value: simple,
+                  activeTrackColor: kc.primary,
+                  onChanged: (v) {
+                    HapticFeedback.selectionClick();
+                    store.setSimpleMode(v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
 
           _card(
             kc: kc,
@@ -83,11 +145,12 @@ class SettingsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Appearance',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: kc.ink,
+                  'APPEARANCE',
+                  style: KhataType.mono(
+                    fontSize: 10.5,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                    color: kc.inkSubtle,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -136,9 +199,9 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text(
                   'Color Theme',
-                  style: TextStyle(
+                  style: KhataType.ui(
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                    weight: FontWeight.w700,
                     color: kc.inkMuted,
                   ),
                 ),
@@ -191,9 +254,9 @@ class SettingsScreen extends StatelessWidget {
                             const SizedBox(width: 7),
                             Text(
                               palette.label,
-                              style: TextStyle(
+                              style: KhataType.ui(
                                 fontSize: 12.5,
-                                fontWeight: selected
+                                weight: selected
                                     ? FontWeight.w800
                                     : FontWeight.w600,
                                 color: kc.ink,
@@ -210,16 +273,18 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          _tile(
-            kc: kc,
-            icon: Icons.auto_awesome_rounded,
-            title: 'Gemini AI Brain',
-            subtitle: store.hasGeminiKey
-                ? 'Connected (${GeminiBrain.defaultModel})'
-                : 'Off — using offline parser (tap to add key)',
-            onTap: () => showGeminiKeyDialog(context, store),
-          ),
-          const SizedBox(height: 12),
+          if (!simple) ...[
+            _tile(
+              kc: kc,
+              icon: Icons.auto_awesome_rounded,
+              title: 'Gemini AI Brain',
+              subtitle: store.hasGeminiKey
+                  ? 'Connected (${GeminiBrain.defaultModel})'
+                  : 'Off — using offline parser (tap to add key)',
+              onTap: () => showGeminiKeyDialog(context, store),
+            ),
+            const SizedBox(height: 12),
+          ],
 
           AutoCaptureCard(store: store),
           const SizedBox(height: 12),
@@ -236,49 +301,54 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          _tile(
-            kc: kc,
-            icon: Icons.download_rounded,
-            title: 'Export expenses as CSV',
-            subtitle: '${store.allExpenses.length} entries copied to clipboard',
-            onTap: () async {
-              final csv = store.exportCsv();
-              await Clipboard.setData(ClipboardData(text: csv));
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('CSV exported to clipboard! Paste into Sheets.'),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
+          if (!simple) ...[
+            _tile(
+              kc: kc,
+              icon: Icons.download_rounded,
+              title: 'Export expenses as CSV',
+              subtitle: '${store.allExpenses.length} entries copied to clipboard',
+              onTap: () async {
+                final csv = store.exportCsv();
+                await Clipboard.setData(ClipboardData(text: csv));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content:
+                        Text('CSV exported to clipboard! Paste into Sheets.'),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
 
           _UpdateCheckTile(kc: kc),
           const SizedBox(height: 10),
 
-          _tile(
-            kc: kc,
-            icon: Icons.autorenew_rounded,
-            title: 'Auto-update via Obtainium',
-            subtitle: 'Copy https://github.com/$kKhataGitHubRepo',
-            onTap: () async {
-              await Clipboard.setData(
-                const ClipboardData(
-                  text: 'https://github.com/$kKhataGitHubRepo',
-                ),
-              );
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'GitHub repo URL copied! Paste into Obtainium for automatic APK updates.',
+          if (!simple) ...[
+            _tile(
+              kc: kc,
+              icon: Icons.autorenew_rounded,
+              title: 'Auto-update via Obtainium',
+              subtitle: 'Copy https://github.com/$kKhataGitHubRepo',
+              onTap: () async {
+                await Clipboard.setData(
+                  const ClipboardData(
+                    text: 'https://github.com/$kKhataGitHubRepo',
                   ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
+                );
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'GitHub repo URL copied! Paste into Obtainium for automatic APK updates.',
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
 
           _tile(
             kc: kc,
@@ -297,20 +367,22 @@ class SettingsScreen extends StatelessWidget {
               children: [
                 Text(
                   'Khata Mobile v$kKhataAppVersion',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                  style: KhataType.mono(
+                    fontSize: 12.5,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.4,
                     color: kc.ink,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
+                  '• 100% on-device fonts & local storage\n'
                   '• Money stored as exact integer paise\n'
                   '• Timezone: Asia/Kolkata (IST)\n'
-                  '• Gemini AI + offline parser fallback\n'
-                  '• 5 expressive themes · 120Hz liquid glass',
-                  style: TextStyle(
+                  '• 6 editorial themes incl. Obsidian Vault / Warm Ivory',
+                  style: KhataType.ui(
                     fontSize: 12.5,
+                    weight: FontWeight.w500,
                     height: 1.5,
                     color: kc.inkMuted,
                   ),

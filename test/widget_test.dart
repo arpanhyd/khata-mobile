@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:khata_mobile/core/money.dart';
 import 'package:khata_mobile/core/theme.dart';
 import 'package:khata_mobile/data/khata_store.dart';
+import 'package:khata_mobile/main.dart';
 import 'package:khata_mobile/models/models.dart';
 import 'package:khata_mobile/screens/app_shell.dart';
+import 'package:khata_mobile/screens/settings_screen.dart';
 import 'package:khata_mobile/services/app_updater.dart';
 import 'package:khata_mobile/services/gemini_brain.dart';
 import 'package:khata_mobile/services/smart_parser.dart';
@@ -14,6 +16,7 @@ import 'package:khata_mobile/widgets/budget_dialogs.dart';
 import 'package:khata_mobile/widgets/khata_logo.dart';
 import 'package:khata_mobile/widgets/launch_splash.dart';
 import 'package:khata_mobile/widgets/liquid_nav_dock.dart';
+import 'package:khata_mobile/widgets/spend_pace_sparkline.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 KhataStore _makeTestStoreWithSample() {
@@ -1110,6 +1113,203 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Me'), findsOneWidget);
+    });
+  });
+
+  group('Editorial Redesign, Obsidian Theme & Parent Simple Mode (v1.4.0)', () {
+    test('Obsidian Vault dark & Warm Ivory light tokens resolve accurately', () {
+      final lightTheme =
+          buildKhataTheme(Brightness.light, KhataThemePalette.obsidian);
+      final darkTheme =
+          buildKhataTheme(Brightness.dark, KhataThemePalette.obsidian);
+
+      final lightKc = lightTheme.extension<KhataColors>()!;
+      final darkKc = darkTheme.extension<KhataColors>()!;
+
+      expect(lightKc.canvas, const Color(0xFFF7F5F0));
+      expect(lightKc.primary, const Color(0xFF1A1916));
+      expect(darkKc.canvas, const Color(0xFF090A0D));
+      expect(darkKc.surface, const Color(0xFF12141A));
+      expect(darkKc.primary, const Color(0xFFD9C3A3));
+      expect(KhataThemePalette.fromName('obsidian'), KhataThemePalette.obsidian);
+      expect(lightTheme.textTheme.bodyMedium?.fontFamily, KhataType.uiFamily);
+    });
+
+    test('spend-pace, daily safe spend, cumulative series & top category math are exact', () {
+      final store = KhataStore();
+      store.updatePersonalBudget(3100000); // ₹31,000 for Dec (31 days -> ₹1,000/day ideal)
+
+      final refUtc = DateTime.now().toUtc();
+      final refIst = toIst(refUtc);
+      final day = refIst.day;
+
+      // Add ₹2,000 food and ₹500 auto earlier today (IST)
+      store.addExpense(
+        Expense(
+          id: 'pace-food',
+          space: SpaceType.personal,
+          title: 'Monthly groceries',
+          category: ExpenseCategory.groceries,
+          amountPaise: 200000,
+          payerName: 'You',
+          createdAtUtc: refUtc,
+        ),
+        highlight: false,
+      );
+      store.addExpense(
+        Expense(
+          id: 'pace-auto',
+          space: SpaceType.personal,
+          title: 'Auto',
+          category: ExpenseCategory.auto,
+          amountPaise: 50000,
+          payerName: 'You',
+          createdAtUtc: refUtc,
+        ),
+        highlight: false,
+      );
+      // Settlement must be excluded from spend pace
+      store.addExpense(
+        Expense(
+          id: 'pace-settle',
+          space: SpaceType.personal,
+          title: 'Refund',
+          category: ExpenseCategory.fun,
+          amountPaise: 99900,
+          payerName: 'You',
+          isSettlement: true,
+          createdAtUtc: refUtc,
+        ),
+        highlight: false,
+      );
+
+      expect(store.safeToSpendPaise(SpaceType.personal), 3100000 - 250000);
+      final daysLeft = store.daysLeftInMonthIst(referenceIst: refIst);
+      expect(
+        store.dailySafeSpendPaise(SpaceType.personal, referenceIst: refIst),
+        (3100000 - 250000) ~/ daysLeft,
+      );
+
+      final series = store.cumulativeDailySpendSeries(
+        SpaceType.personal,
+        referenceIst: refIst,
+      );
+      expect(series.length, day);
+      expect(series.last, 250000);
+
+      final top = store.topCategoryForMonth(
+        SpaceType.personal,
+        referenceIst: refIst,
+      );
+      expect(top, isNotNull);
+      expect(top!.category, ExpenseCategory.groceries);
+      expect(top.totalPaise, 200000);
+    });
+
+    test('simpleMode persists across store reload', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = KhataStore();
+      await store.init();
+      expect(store.simpleMode, isFalse);
+
+      store.setSimpleMode(true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(store.simpleMode, isTrue);
+
+      final reloaded = KhataStore();
+      await reloaded.init();
+      expect(reloaded.simpleMode, isTrue);
+    });
+
+    testWidgets('Settings Simple Mode hides dev/AI tiles and scales text',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = KhataStore();
+      await tester.pumpWidget(
+        KhataApp(
+          store: store,
+          enableLaunchSplash: false,
+          enableUpdateCheck: false,
+          enableAutoCapture: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Settings via bottom dock
+      await tester.tap(find.byIcon(Icons.settings_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text('Gemini AI Brain'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Export expenses as CSV'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      expect(find.text('Export expenses as CSV'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Auto-update via Obtainium'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      expect(find.text('Auto-update via Obtainium'), findsOneWidget);
+
+      // Scroll back to top and toggle Parent Simple Mode on
+      await tester.scrollUntilVisible(
+        find.text('Simple Mode (Parents)'),
+        -300,
+        scrollable: find.descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      expect(store.simpleMode, isTrue);
+      expect(find.text('Gemini AI Brain'), findsNothing);
+      expect(find.text('Export expenses as CSV'), findsNothing);
+      expect(find.text('Auto-update via Obtainium'), findsNothing);
+
+      final ctx = tester.element(find.byType(SettingsScreen));
+      expect(MediaQuery.of(ctx).textScaler.scale(1.0), greaterThanOrEqualTo(1.15));
+    });
+
+    testWidgets(
+        'Hero Bento Home with SpendPaceSparkline & Obsidian palette fits 360px cleanly',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final store = _makeTestStoreWithSample();
+      store.setThemePalette(KhataThemePalette.obsidian);
+      store.setSimpleMode(true);
+
+      await tester.pumpWidget(
+        KhataApp(
+          store: store,
+          enableLaunchSplash: false,
+          enableUpdateCheck: false,
+          enableAutoCapture: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('100% On-Device'), findsOneWidget);
+      expect(find.text('SAFE TO SPEND'), findsOneWidget);
+      expect(find.text('DAILY SAFE SPEND'), findsOneWidget);
+      expect(find.byType(SpendPaceSparkline), findsOneWidget);
     });
   });
 }

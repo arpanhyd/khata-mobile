@@ -431,40 +431,42 @@ class _LiquidSpaceSwitcherState extends State<LiquidSpaceSwitcher>
                           },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
+                              horizontal: 4,
                               vertical: 5,
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    widget.labels[i],
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: widget.activeIndex == i
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: widget.activeIndex == i
-                                          ? kc.ink
-                                          : kc.inkMuted,
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      widget.labels[i],
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: widget.activeIndex == i
+                                            ? FontWeight.w800
+                                            : FontWeight.w600,
+                                        color: widget.activeIndex == i
+                                            ? kc.ink
+                                            : kc.inkMuted,
+                                      ),
                                     ),
-                                  ),
+                                    if (widget.showArrowAt == i) ...[
+                                      const SizedBox(width: 1),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 14,
+                                        color: widget.activeIndex == i
+                                            ? kc.primary
+                                            : kc.inkMuted,
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                                if (widget.showArrowAt == i) ...[
-                                  const SizedBox(width: 1),
-                                  Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    size: 14,
-                                    color: widget.activeIndex == i
-                                        ? kc.primary
-                                        : kc.inkMuted,
-                                  ),
-                                ],
-                              ],
+                              ),
                             ),
                           ),
                         ),

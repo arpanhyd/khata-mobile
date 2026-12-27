@@ -115,16 +115,19 @@ class TripsScreen extends StatelessWidget {
                   children: [
                     Text(
                       'Trips & Splits',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
+                      style: KhataType.display(
+                        fontSize: 32,
                         color: kc.ink,
+                        letterSpacing: -0.3,
                       ),
                     ),
                     Text(
                       'Split with friends, even without an account',
-                      style: TextStyle(fontSize: 13, color: kc.inkMuted),
+                      style: KhataType.ui(
+                        fontSize: 12.5,
+                        weight: FontWeight.w500,
+                        color: kc.inkMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -150,8 +153,9 @@ class TripsScreen extends StatelessWidget {
                       const SizedBox(width: 4),
                       Text(
                         'Trip',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
+                        style: KhataType.ui(
+                          fontSize: 13,
+                          weight: FontWeight.w700,
                           color: kc.ink,
                         ),
                       ),

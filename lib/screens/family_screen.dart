@@ -55,16 +55,19 @@ class FamilyScreen extends StatelessWidget {
                   children: [
                     Text(
                       'Family Space',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
+                      style: KhataType.display(
+                        fontSize: 32,
                         color: kc.ink,
+                        letterSpacing: -0.3,
                       ),
                     ),
                     Text(
                       'Shared budgets for you & your parents',
-                      style: TextStyle(fontSize: 13, color: kc.inkMuted),
+                      style: KhataType.ui(
+                        fontSize: 12.5,
+                        weight: FontWeight.w500,
+                        color: kc.inkMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -91,8 +94,9 @@ class FamilyScreen extends StatelessWidget {
                       const SizedBox(width: 5),
                       Text(
                         'Add',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
+                        style: KhataType.ui(
+                          fontSize: 13,
+                          weight: FontWeight.w700,
                           color: kc.ink,
                         ),
                       ),
@@ -107,7 +111,7 @@ class FamilyScreen extends StatelessWidget {
           // Hero Summary Card (lightweight translucent frosted decoration inside ListView)
           GlassSurface(
             useBlur: false,
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(28),
             padding: const EdgeInsets.all(20),
             child: Row(
               children: [
@@ -116,10 +120,11 @@ class FamilyScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${formatIstMonthYear(DateTime.now())} total',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        '${formatIstMonthYear(DateTime.now()).toUpperCase()} · TOTAL',
+                        style: KhataType.mono(
+                          fontSize: 10.5,
+                          weight: FontWeight.w700,
+                          letterSpacing: 0.9,
                           color: kc.inkMuted,
                         ),
                       ),
@@ -129,26 +134,30 @@ class FamilyScreen extends StatelessWidget {
                         alignment: Alignment.centerLeft,
                         child: OdometerText(
                           text: formatINR(familyTotal),
-                          style: TextStyle(
+                          style: KhataType.amount(
                             fontSize: 34,
-                            fontWeight: FontWeight.w800,
                             color: kc.ink,
+                            letterSpacing: -1.1,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       LiquidTap(
                         borderRadius: BorderRadius.circular(999),
                         pressScale: 0.96,
                         onTap: () => showEditFamilyBudgetsSheet(context, store),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
+                            horizontal: 10,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: kc.surfaceTonal,
                             borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: kc.surfaceBorder,
+                              width: 0.8,
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -157,9 +166,9 @@ class FamilyScreen extends StatelessWidget {
                                 child: Text(
                                   'of ${formatINR(familyBudget)} budget',
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
+                                  style: KhataType.ui(
+                                    fontSize: 12,
+                                    weight: FontWeight.w700,
                                     color: kc.inkMuted,
                                   ),
                                 ),
@@ -167,7 +176,7 @@ class FamilyScreen extends StatelessWidget {
                               const SizedBox(width: 4),
                               Icon(
                                 Icons.edit_rounded,
-                                size: 13,
+                                size: 12.5,
                                 color: kc.primary,
                               ),
                             ],
@@ -191,10 +200,10 @@ class FamilyScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Text(
             'PAID BY MEMBERS',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.7,
+            style: KhataType.mono(
+              fontSize: 10.5,
+              weight: FontWeight.w700,
+              letterSpacing: 0.9,
               color: kc.inkSubtle,
             ),
           ),

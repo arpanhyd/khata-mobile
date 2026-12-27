@@ -44,6 +44,7 @@ class KhataStore extends ChangeNotifier {
   bool _notifAutoLogEnabled = true;
   bool _notifDailyRecapEnabled = true;
   bool _askedNotifPermission = false;
+  bool _simpleMode = false;
   List<String> _sentBudgetAlertKeys = [];
   List<String> _autoDedupTokens = [];
   final Set<String> _inflightAutoTokens = {};
@@ -74,6 +75,7 @@ class KhataStore extends ChangeNotifier {
   bool get notifAutoLogEnabled => _notifAutoLogEnabled;
   bool get notifDailyRecapEnabled => _notifDailyRecapEnabled;
   bool get askedNotifPermission => _askedNotifPermission;
+  bool get simpleMode => _simpleMode;
   ThemeMode get themeMode => _themeMode;
   KhataThemePalette get themePalette => _themePalette;
   int get personalBudgetPaise => _personalBudgetPaise;
@@ -166,6 +168,7 @@ class KhataStore extends ChangeNotifier {
             (json['notifDailyRecapEnabled'] as bool?) ?? true;
         _askedNotifPermission =
             (json['askedNotifPermission'] as bool?) ?? false;
+        _simpleMode = (json['simpleMode'] as bool?) ?? false;
         _cleanedLegacySeed = (json['cleanedLegacySeed'] as bool?) ?? false;
         final rawAlerts = json['sentBudgetAlertKeys'] as List<dynamic>?;
         if (rawAlerts != null) {
@@ -253,6 +256,7 @@ class KhataStore extends ChangeNotifier {
       'notifAutoLogEnabled': _notifAutoLogEnabled,
       'notifDailyRecapEnabled': _notifDailyRecapEnabled,
       'askedNotifPermission': _askedNotifPermission,
+      'simpleMode': _simpleMode,
       'sentBudgetAlertKeys': List<String>.from(_sentBudgetAlertKeys),
       'autoDedupTokens': List<String>.from(_autoDedupTokens),
     });
@@ -300,6 +304,13 @@ class KhataStore extends ChangeNotifier {
 
   void setThemePalette(KhataThemePalette palette) {
     _themePalette = palette;
+    _persist();
+    notifyListeners();
+  }
+
+  void setSimpleMode(bool value) {
+    if (_simpleMode == value) return;
+    _simpleMode = value;
     _persist();
     notifyListeners();
   }
@@ -357,6 +368,109 @@ class KhataStore extends ChangeNotifier {
       case SpaceType.trip:
         return tripById(tripId ?? activeTripId)?.budgetPaise ?? 2000000;
     }
+  }
+
+  /// Total calendar days in the given IST month (defaults to current IST month).
+  int daysInMonthIst({DateTime? referenceIst}) {
+    final ist = referenceIst ?? nowIst();
+    return DateTime.utc(ist.year, ist.month + 1, 0).day;
+  }
+
+  /// Days remaining in the current IST month, inclusive of today (minimum 1).
+  int daysLeftInMonthIst({DateTime? referenceIst}) {
+    final ist = referenceIst ?? nowIst();
+    final total = daysInMonthIst(referenceIst: ist);
+    return (total - ist.day + 1).clamp(1, total);
+  }
+
+  /// Budget minus spend in exact integer paise (negative when over budget).
+  int safeToSpendPaise(SpaceType space, {String? tripId}) {
+    return budgetPaiseForSpace(space, tripId: tripId) -
+        monthTotalPaise(space, tripId: tripId);
+  }
+
+  /// Exact integer paise safe to spend per remaining day in the IST month.
+  /// Returns 0 when already over budget.
+  int dailySafeSpendPaise(
+    SpaceType space, {
+    String? tripId,
+    DateTime? referenceIst,
+  }) {
+    final remaining = safeToSpendPaise(space, tripId: tripId);
+    if (remaining <= 0) return 0;
+    return remaining ~/ daysLeftInMonthIst(referenceIst: referenceIst);
+  }
+
+  /// Positive if spending is below ideal linear pace today, negative if ahead.
+  int paceDeltaPaise(
+    SpaceType space, {
+    String? tripId,
+    DateTime? referenceIst,
+  }) {
+    final ist = referenceIst ?? nowIst();
+    final totalDays = daysInMonthIst(referenceIst: ist);
+    final budget = budgetPaiseForSpace(space, tripId: tripId);
+    if (budget <= 0) return 0;
+    final idealSoFar = (budget * ist.day.clamp(1, totalDays)) ~/ totalDays;
+    return idealSoFar - monthTotalPaise(space, tripId: tripId);
+  }
+
+  /// Cumulative spend (integer paise) from day 1 through [referenceIst.day].
+  /// Settlements are excluded so spend pace matches hero totals.
+  List<int> cumulativeDailySpendSeries(
+    SpaceType space, {
+    String? tripId,
+    DateTime? referenceIst,
+  }) {
+    final ist = referenceIst ?? nowIst();
+    final totalDays = daysInMonthIst(referenceIst: ist);
+    final currentDay = ist.day.clamp(1, totalDays);
+    final dailyTotals = List<int>.filled(currentDay, 0);
+
+    for (final e in expensesForSpace(space, tripId: tripId)) {
+      if (e.isSettlement) continue;
+      final eIst = toIst(e.createdAtUtc);
+      if (eIst.year != ist.year || eIst.month != ist.month) continue;
+      final idx = eIst.day - 1;
+      if (idx >= 0 && idx < currentDay) {
+        dailyTotals[idx] += e.amountPaise;
+      }
+    }
+
+    var running = 0;
+    final cumulative = List<int>.filled(currentDay, 0);
+    for (var i = 0; i < currentDay; i++) {
+      running += dailyTotals[i];
+      cumulative[i] = running;
+    }
+    return cumulative;
+  }
+
+  /// Highest spending category for the current IST month (or full trip).
+  ({ExpenseCategory category, int totalPaise})? topCategoryForMonth(
+    SpaceType space, {
+    String? tripId,
+    DateTime? referenceIst,
+  }) {
+    final ist = referenceIst ?? nowIst();
+    final totals = <ExpenseCategory, int>{};
+    for (final e in expensesForSpace(space, tripId: tripId)) {
+      if (e.isSettlement) continue;
+      if (space != SpaceType.trip) {
+        final eIst = toIst(e.createdAtUtc);
+        if (eIst.year != ist.year || eIst.month != ist.month) continue;
+      }
+      totals[e.category] = (totals[e.category] ?? 0) + e.amountPaise;
+    }
+    if (totals.isEmpty) return null;
+    MapEntry<ExpenseCategory, int>? best;
+    for (final entry in totals.entries) {
+      if (best == null || entry.value > best.value) {
+        best = entry;
+      }
+    }
+    if (best == null || best.value <= 0) return null;
+    return (category: best.key, totalPaise: best.value);
   }
 
   // ---- Trip Balances & Settlements (integer paise exact) ----

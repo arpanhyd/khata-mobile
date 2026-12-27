@@ -150,9 +150,10 @@ class ExpenseRow extends StatelessWidget {
                                   expense.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: KhataType.ui(
                                     fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
+                                    weight: FontWeight.w700,
+                                    letterSpacing: -0.1,
                                     color: kc.ink,
                                   ),
                                 ),
@@ -175,9 +176,10 @@ class ExpenseRow extends StatelessWidget {
                                     expense.source == ExpenseSource.auto
                                         ? 'AUTO'
                                         : 'BOT',
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
+                                    style: KhataType.mono(
+                                      fontSize: 9,
+                                      weight: FontWeight.w700,
+                                      letterSpacing: 0.5,
                                       color: expense.source == ExpenseSource.auto
                                           ? kc.primary
                                           : kc.wa,
@@ -192,10 +194,10 @@ class ExpenseRow extends StatelessWidget {
                             subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: KhataType.ui(
                               fontSize: 12,
                               color: kc.inkMuted,
-                              fontWeight: FontWeight.w500,
+                              weight: FontWeight.w500,
                             ),
                           ),
                         ],
@@ -204,11 +206,11 @@ class ExpenseRow extends StatelessWidget {
                     const SizedBox(width: 10),
                     Text(
                       formatINR(expense.amountPaise),
-                      style: TextStyle(
+                      style: KhataType.amount(
                         fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
+                        weight: FontWeight.w800,
+                        letterSpacing: -0.3,
                         color: expense.isSettlement ? kc.wa : kc.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],

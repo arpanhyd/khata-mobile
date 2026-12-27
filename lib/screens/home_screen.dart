@@ -12,6 +12,7 @@ import '../widgets/khata_logo.dart';
 import '../widgets/liquid_nav_dock.dart';
 import '../widgets/liquid_tap.dart';
 import '../widgets/odometer_text.dart';
+import '../widgets/spend_pace_sparkline.dart';
 import '../widgets/trip_dialogs.dart';
 import '../widgets/trip_picker_sheet.dart';
 
@@ -49,23 +50,44 @@ class HomeScreen extends StatelessWidget {
     final kc = context.khata;
     final space = store.activeSpace;
     final trip = store.activeTrip;
+    final simple = store.simpleMode;
+    final istNow = nowIst();
     final totalPaise = store.monthTotalPaise(space);
     final budgetPaise = store.budgetPaiseForSpace(space);
     final todayPaise = store.todayTotalPaise(space);
-    final istNow = nowIst();
-    final dayOfMonth = istNow.day.clamp(1, 31);
-    final avgPaise = space == SpaceType.trip
-        ? (totalPaise ~/ (trip?.members.length ?? 1))
-        : (totalPaise ~/ dayOfMonth);
-    final remainingPaise = budgetPaise - totalPaise;
+    final safeLeftPaise = store.safeToSpendPaise(space);
+    final isOverBudget = safeLeftPaise < 0;
     final percent = budgetPaise > 0 ? ((totalPaise * 100) ~/ budgetPaise) : 0;
 
-    final subtitle = switch (space) {
-      SpaceType.personal => '${formatIstMonthYear(DateTime.now())} · Personal',
-      SpaceType.family => '${formatIstMonthYear(DateTime.now())} · Family Space',
-      SpaceType.trip => trip == null
-          ? 'Trip Space'
-          : '${trip.name} · ${trip.members.map((m) => m.name).join(", ")}',
+    final daysInMonth = store.daysInMonthIst(referenceIst: istNow);
+    final daysLeft = store.daysLeftInMonthIst(referenceIst: istNow);
+    final dailySafePaise =
+        store.dailySafeSpendPaise(space, referenceIst: istNow);
+    final paceDelta = store.paceDeltaPaise(space, referenceIst: istNow);
+    final sparkSeries = space == SpaceType.trip
+        ? const <int>[]
+        : store.cumulativeDailySpendSeries(space, referenceIst: istNow);
+    final topCat = store.topCategoryForMonth(space, referenceIst: istNow);
+
+    final tripMemberCount = trip?.members.length ?? 1;
+    final perPersonPaise = totalPaise ~/ tripMemberCount;
+    final tripBalance =
+        space == SpaceType.trip && trip != null
+            ? store.selfNetBalancePaise(trip.id)
+            : 0;
+
+    final monthLabel = formatIstMonthYear(DateTime.now()).toUpperCase();
+    final spaceTag = switch (space) {
+      SpaceType.personal => 'PERSONAL · $monthLabel',
+      SpaceType.family => 'FAMILY · $monthLabel',
+      SpaceType.trip =>
+        trip == null ? 'TRIP SPACE' : '${trip.name.toUpperCase()} · TRIP',
+    };
+
+    final heroEyebrow = switch (space) {
+      SpaceType.trip =>
+        isOverBudget ? 'TRIP OVER BUDGET' : 'TRIP LEFT TO SPEND',
+      _ => isOverBudget ? 'OVER BUDGET' : 'SAFE TO SPEND',
     };
 
     final rawList = store.expensesForSpace(space);
@@ -93,15 +115,10 @@ class HomeScreen extends StatelessWidget {
             ? kc.warmSoft
             : kc.primarySoft;
     final statusLabel = percent >= 100
-        ? 'Over budget'
+        ? 'OVER'
         : percent >= 80
-            ? 'Getting close'
-            : 'On track';
-
-    final tripBalance =
-        space == SpaceType.trip && trip != null
-            ? store.selfNetBalancePaise(trip.id)
-            : 0;
+            ? 'CLOSE'
+            : 'ON TRACK';
 
     return SafeArea(
       bottom: false,
@@ -120,11 +137,11 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     'Khata',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.3,
+                    style: KhataType.display(
+                      fontSize: 22,
                       color: kc.ink,
+                      letterSpacing: -0.2,
+                      height: 1.0,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -161,17 +178,19 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
 
-                  // Smart Entry / Gemini Chat
-                  _circleIconButton(
-                    icon: store.hasGeminiKey
-                        ? Icons.auto_awesome_rounded
-                        : Icons.chat_bubble_outline_rounded,
-                    color: store.hasGeminiKey ? kc.primary : kc.wa,
-                    bg: store.hasGeminiKey ? kc.primarySoft : kc.waSoft,
-                    tooltip: 'Smart entry (Gemini / Offline)',
-                    onTap: onOpenSmartEntry,
-                  ),
-                  const SizedBox(width: 4),
+                  // Smart Entry / Gemini Chat (hidden in Parent Simple Mode)
+                  if (!simple) ...[
+                    _circleIconButton(
+                      icon: store.hasGeminiKey
+                          ? Icons.auto_awesome_rounded
+                          : Icons.chat_bubble_outline_rounded,
+                      color: store.hasGeminiKey ? kc.primary : kc.wa,
+                      bg: store.hasGeminiKey ? kc.primarySoft : kc.waSoft,
+                      tooltip: 'Smart entry (Gemini / Offline)',
+                      onTap: onOpenSmartEntry,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
 
                   // Light / Dark Mode Toggle
                   _circleIconButton(
@@ -212,358 +231,658 @@ class HomeScreen extends StatelessWidget {
                   await Future<void>.delayed(const Duration(milliseconds: 350));
                 },
                 child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 130),
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                children: [
-                  // Hero Summary Card
-                  TweenAnimationBuilder<double>(
-                    key: ValueKey('pulse-$heroPulseTrigger'),
-                    tween: Tween<double>(
-                      begin: heroPulseTrigger == 0 ? 1.0 : 1.022,
-                      end: 1.0,
-                    ),
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: GlassSurface(
-                      useBlur: false,
-                      borderRadius: BorderRadius.circular(32),
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  children: [
+                    // Subtle Editorial Header Strip + "100% On-Device" Trust Badge
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                      child: Row(
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      subtitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: kc.inkMuted,
-                                      ),
+                          Expanded(
+                            child: Text(
+                              spaceTag,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: KhataType.mono(
+                                fontSize: 10.5,
+                                color: kc.inkSubtle,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: kc.surface,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: kc.surfaceBorder,
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.shield_outlined,
+                                  size: 11.5,
+                                  color: kc.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '100% On-Device',
+                                  style: KhataType.mono(
+                                    fontSize: 9.5,
+                                    color: kc.inkMuted,
+                                    weight: FontWeight.w700,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Hero Bento Card
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey('pulse-$heroPulseTrigger'),
+                      tween: Tween<double>(
+                        begin: heroPulseTrigger == 0 ? 1.0 : 1.022,
+                        end: 1.0,
+                      ),
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
+                      child: GlassSurface(
+                        useBlur: false,
+                        borderRadius: BorderRadius.circular(28),
+                        padding: const EdgeInsets.fromLTRB(20, 18, 18, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Top eyebrow + status pill
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    heroEyebrow,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: KhataType.mono(
+                                      fontSize: 10.5,
+                                      color: isOverBudget
+                                          ? kc.danger
+                                          : kc.inkMuted,
+                                      weight: FontWeight.w700,
+                                      letterSpacing: 0.9,
                                     ),
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      key: heroAmountKey,
-                                      alignment: Alignment.centerLeft,
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusSoft,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    statusLabel,
+                                    style: KhataType.mono(
+                                      fontSize: 9.5,
+                                      color: statusColor,
+                                      weight: FontWeight.w700,
+                                      letterSpacing: 0.7,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Big safe-to-spend odometer + BudgetRing
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        key: heroAmountKey,
                                         alignment: Alignment.centerLeft,
-                                        child: OdometerText(
-                                          text: formatINR(totalPaise),
-                                          style: TextStyle(
-                                            fontSize: 40,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -1.3,
-                                            color: kc.ink,
-                                            height: 1.1,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.baseline,
+                                            textBaseline:
+                                                TextBaseline.alphabetic,
+                                            children: [
+                                              OdometerText(
+                                                text: formatINR(
+                                                  safeLeftPaise.abs(),
+                                                ),
+                                                style: KhataType.amount(
+                                                  fontSize: 38,
+                                                  color: isOverBudget
+                                                      ? kc.danger
+                                                      : kc.ink,
+                                                  letterSpacing: -1.4,
+                                                  height: 1.05,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                isOverBudget ? 'over' : 'left',
+                                                style: KhataType.display(
+                                                  fontSize: 20,
+                                                  italic: true,
+                                                  color: isOverBudget
+                                                      ? kc.danger
+                                                      : kc.inkMuted,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        LiquidTap(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          pressScale: 0.96,
-                                          onTap: () =>
-                                              showEditSpaceBudget(context, store),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 4,
+                                      const SizedBox(height: 10),
+                                      // Tappable spent / budget pill
+                                      LiquidTap(
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        pressScale: 0.96,
+                                        onTap: () =>
+                                            showEditSpaceBudget(context, store),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: kc.surfaceTonal,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: kc.surfaceBorder,
+                                              width: 0.8,
                                             ),
-                                            decoration: BoxDecoration(
-                                              color: kc.surfaceTonal,
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Flexible(
+                                                Text(
+                                                  '${formatINR(totalPaise)} spent',
+                                                  maxLines: 1,
+                                                  style: KhataType.ui(
+                                                    fontSize: 11.5,
+                                                    weight: FontWeight.w700,
+                                                    color: kc.ink,
+                                                  ),
+                                                ),
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                  ),
                                                   child: Text(
-                                                    'of ${formatINR(budgetPaise)} budget',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
+                                                    '·',
                                                     style: TextStyle(
-                                                      fontSize: 12.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: kc.inkMuted,
+                                                      color: kc.inkSubtle,
+                                                      fontWeight: FontWeight.w800,
                                                     ),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'of ${formatINR(budgetPaise)} budget',
+                                                  maxLines: 1,
+                                                  style: KhataType.ui(
+                                                    fontSize: 11.5,
+                                                    weight: FontWeight.w600,
+                                                    color: kc.inkMuted,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Icon(
                                                   Icons.edit_rounded,
-                                                  size: 13,
+                                                  size: 12,
                                                   color: kc.primary,
                                                 ),
                                               ],
                                             ),
                                           ),
                                         ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: statusSoft,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                          child: Text(
-                                            statusLabel,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w800,
-                                              color: statusColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              LiquidTap(
-                                borderRadius: BorderRadius.circular(999),
-                                pressScale: 0.94,
-                                onTap: () => showEditSpaceBudget(context, store),
-                                child: BudgetRing(percent: percent),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Divider(height: 1, color: kc.divider),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              _statCell(
-                                label: 'Today',
-                                value: formatINR(todayPaise),
-                                valueColor: kc.ink,
-                                kc: kc,
-                              ),
-                              _statCell(
-                                label: space == SpaceType.trip
-                                    ? 'Per person'
-                                    : 'Daily avg',
-                                value: formatINR(avgPaise),
-                                valueColor: kc.ink,
-                                kc: kc,
-                              ),
-                              _statCell(
-                                label: space == SpaceType.trip
-                                    ? (tripBalance >= 0
-                                        ? 'You get back'
-                                        : 'You owe')
-                                    : (remainingPaise >= 0
-                                        ? 'Remaining'
-                                        : 'Over by'),
-                                value: space == SpaceType.trip
-                                    ? formatINR(tripBalance.abs())
-                                    : formatINR(remainingPaise.abs()),
-                                valueColor: space == SpaceType.trip
-                                    ? (tripBalance >= 0
-                                        ? kc.primary
-                                        : kc.danger)
-                                    : (remainingPaise >= 0
-                                        ? kc.primary
-                                        : kc.danger),
-                                kc: kc,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // Category Filter Chips with Liquid Glass Taps
-                  SizedBox(
-                    height: 38,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        _filterChip(
-                          label: 'All',
-                          icon: Icons.auto_awesome_rounded,
-                          iconColor: kc.primary,
-                          selected: filter == null,
-                          onTap: () => store.setCategoryFilter(null),
-                          kc: kc,
-                        ),
-                        ...ExpenseCategory.values.map(
-                          (cat) => _filterChip(
-                            label: cat.label,
-                            icon: cat.icon,
-                            iconColor: cat.color,
-                            selected: filter == cat,
-                            onTap: () => store.setCategoryFilter(
-                              filter == cat ? null : cat,
-                            ),
-                            kc: kc,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'RECENT EXPENSES',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.7,
-                              color: kc.inkSubtle,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Swipe to edit / delete',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color: kc.inkSubtle,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Grouped-by-Day Solid Expense Rows
-                  if (grouped.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(28),
-                      decoration: BoxDecoration(
-                        color: kc.surface,
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: kc.surfaceBorder),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.receipt_long_rounded,
-                            size: 36,
-                            color: kc.inkSubtle,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'No expenses here yet',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              color: kc.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Tap + to add one, or try Smart Entry above.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: kc.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    ...grouped.entries.map((entry) {
-                      final dayRows = entry.value;
-                      final dayTotal = dayRows
-                          .where((e) => !e.isSettlement)
-                          .fold(0, (s, r) => s + r.amountPaise);
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      labels[entry.key] ?? entry.key,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: kc.ink,
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                  Text(
-                                    formatINR(dayTotal),
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: kc.inkMuted,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                                ),
+                                const SizedBox(width: 12),
+                                LiquidTap(
+                                  borderRadius: BorderRadius.circular(999),
+                                  pressScale: 0.94,
+                                  onTap: () =>
+                                      showEditSpaceBudget(context, store),
+                                  child: BudgetRing(percent: percent),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 16),
+
+                            // Minimalist CustomPainter Spend-Pace Sparkline (Me & Family)
+                            if (space != SpaceType.trip)
+                              SpendPaceSparkline(
+                                dailyCumulativePaise: sparkSeries,
+                                budgetPaise: budgetPaise,
+                                totalDaysInMonth: daysInMonth,
+                                accentColor: statusColor,
+                              )
+                            else ...[
+                              Divider(height: 1, color: kc.divider),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  _statCell(
+                                    label: 'TODAY',
+                                    value: formatINR(todayPaise),
+                                    valueColor: kc.ink,
+                                    kc: kc,
+                                  ),
+                                  _statCell(
+                                    label: 'FRIENDS',
+                                    value: '$tripMemberCount people',
+                                    valueColor: kc.ink,
+                                    kc: kc,
+                                  ),
+                                  _statCell(
+                                    label: 'TRIP SPEND',
+                                    value: formatINR(totalPaise),
+                                    valueColor: kc.primary,
+                                    kc: kc,
                                   ),
                                 ],
                               ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    // Two Compact Bento Cards Underneath: Daily Safe Spend + Quick Insights
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _bentoCard(
+                              kc: kc,
+                              icon: space == SpaceType.trip
+                                  ? Icons.group_outlined
+                                  : Icons.calendar_today_rounded,
+                              iconColor: kc.primary,
+                              eyebrow: space == SpaceType.trip
+                                  ? 'PER PERSON'
+                                  : 'DAILY SAFE SPEND',
+                              headline: space == SpaceType.trip
+                                  ? formatINR(perPersonPaise)
+                                  : isOverBudget
+                                      ? '₹0/day'
+                                      : '${formatINR(dailySafePaise)}/day',
+                              subline: space == SpaceType.trip
+                                  ? 'Equal across $tripMemberCount'
+                                  : isOverBudget
+                                      ? 'Pause non-essentials'
+                                      : '$daysLeft ${daysLeft == 1 ? 'day' : 'days'} left in month',
+                              onTap: space == SpaceType.trip
+                                  ? null
+                                  : () => showEditSpaceBudget(context, store),
                             ),
-                            ...dayRows.map(
-                              (e) => ExpenseRow(
-                                expense: e,
-                                highlighted:
-                                    e.id == store.highlightedExpenseId,
-                                onEdit: () => onEditExpense(e),
-                                onDelete: () => onDeleteExpense(e),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildInsightBento(
+                              kc: kc,
+                              space: space,
+                              tripBalance: tripBalance,
+                              todayPaise: todayPaise,
+                              paceDelta: paceDelta,
+                              totalPaise: totalPaise,
+                              topCat: topCat,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // Category Filter Chips with Liquid Glass Taps
+                    SizedBox(
+                      height: 38,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _filterChip(
+                            label: 'All',
+                            icon: Icons.auto_awesome_rounded,
+                            iconColor: kc.primary,
+                            selected: filter == null,
+                            onTap: () => store.setCategoryFilter(null),
+                            kc: kc,
+                          ),
+                          ...ExpenseCategory.values.map(
+                            (cat) => _filterChip(
+                              label: cat.label,
+                              icon: cat.icon,
+                              iconColor: cat.color,
+                              selected: filter == cat,
+                              onTap: () => store.setCategoryFilter(
+                                filter == cat ? null : cat,
+                              ),
+                              kc: kc,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'RECENT EXPENSES',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: KhataType.mono(
+                                fontSize: 10.5,
+                                color: kc.inkSubtle,
+                                weight: FontWeight.w700,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            simple ? 'Tap to edit' : 'Swipe to edit / delete',
+                            style: KhataType.ui(
+                              fontSize: 11,
+                              weight: FontWeight.w500,
+                              color: kc.inkSubtle,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Grouped-by-Day Solid Expense Rows
+                    if (grouped.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(28),
+                        decoration: BoxDecoration(
+                          color: kc.surface,
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: kc.surfaceBorder),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.receipt_long_rounded,
+                              size: 34,
+                              color: kc.inkSubtle,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'No expenses here yet',
+                              style: KhataType.ui(
+                                fontSize: 14.5,
+                                weight: FontWeight.w700,
+                                color: kc.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              simple
+                                  ? 'Tap the + button below to record an expense.'
+                                  : 'Tap + to add one, or try Smart Entry above.',
+                              textAlign: TextAlign.center,
+                              style: KhataType.ui(
+                                fontSize: 12.5,
+                                weight: FontWeight.w500,
+                                color: kc.inkMuted,
                               ),
                             ),
                           ],
                         ),
-                      );
-                    }),
-                ],
-              ),
+                      )
+                    else
+                      ...grouped.entries.map((entry) {
+                        final dayRows = entry.value;
+                        final dayTotal = dayRows
+                            .where((e) => !e.isSettlement)
+                            .fold(0, (s, r) => s + r.amountPaise);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        (labels[entry.key] ?? entry.key)
+                                            .toUpperCase(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: KhataType.mono(
+                                          fontSize: 11,
+                                          weight: FontWeight.w700,
+                                          letterSpacing: 0.7,
+                                          color: kc.inkMuted,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      formatINR(dayTotal),
+                                      style: KhataType.amount(
+                                        fontSize: 12.5,
+                                        weight: FontWeight.w700,
+                                        letterSpacing: -0.2,
+                                        color: kc.inkMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ...dayRows.map(
+                                (e) => ExpenseRow(
+                                  expense: e,
+                                  highlighted:
+                                      e.id == store.highlightedExpenseId,
+                                  onEdit: () => onEditExpense(e),
+                                  onDelete: () => onDeleteExpense(e),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildInsightBento({
+    required KhataColors kc,
+    required SpaceType space,
+    required int tripBalance,
+    required int todayPaise,
+    required int paceDelta,
+    required int totalPaise,
+    required ({ExpenseCategory category, int totalPaise})? topCat,
+  }) {
+    if (space == SpaceType.trip) {
+      final isOwed = tripBalance >= 0;
+      return _bentoCard(
+        kc: kc,
+        icon: isOwed ? Icons.call_received_rounded : Icons.call_made_rounded,
+        iconColor: isOwed ? kc.primary : kc.danger,
+        eyebrow: isOwed ? 'YOU GET BACK' : 'YOU OWE',
+        headline: formatINR(tripBalance.abs()),
+        headlineColor: isOwed ? kc.primary : kc.danger,
+        subline: tripBalance == 0 ? 'All settled up' : 'Tap Trips to settle',
+      );
+    }
+
+    if (totalPaise == 0) {
+      return _bentoCard(
+        kc: kc,
+        icon: Icons.auto_graph_rounded,
+        iconColor: kc.primary,
+        eyebrow: 'QUICK INSIGHTS',
+        headline: 'Fresh slate',
+        subline: 'Add 1st spend to track pace',
+      );
+    }
+
+    if (topCat != null) {
+      final pct = totalPaise > 0 ? (topCat.totalPaise * 100) ~/ totalPaise : 0;
+      final paceNote = paceDelta >= 0
+          ? '${formatINR(paceDelta)} under pace'
+          : '${formatINR(paceDelta.abs())} over pace';
+      return _bentoCard(
+        kc: kc,
+        icon: topCat.category.icon,
+        iconColor: topCat.category.color,
+        eyebrow: 'TOP · ${topCat.category.label.toUpperCase()} ($pct%)',
+        headline: formatINR(topCat.totalPaise),
+        subline: todayPaise > 0
+            ? 'Today ${formatINR(todayPaise)} · $paceNote'
+            : paceNote,
+      );
+    }
+
+    return _bentoCard(
+      kc: kc,
+      icon: paceDelta >= 0
+          ? Icons.trending_down_rounded
+          : Icons.trending_up_rounded,
+      iconColor: paceDelta >= 0 ? kc.primary : kc.warm,
+      eyebrow: 'QUICK INSIGHTS',
+      headline: paceDelta >= 0 ? 'On pace' : 'Fast pace',
+      subline: 'Today: ${formatINR(todayPaise)}',
+    );
+  }
+
+  Widget _bentoCard({
+    required KhataColors kc,
+    required IconData icon,
+    required Color iconColor,
+    required String eyebrow,
+    required String headline,
+    Color? headlineColor,
+    required String subline,
+    VoidCallback? onTap,
+  }) {
+    final content = Container(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      decoration: BoxDecoration(
+        color: kc.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kc.surfaceBorder, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 13.5, color: iconColor),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  eyebrow,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KhataType.mono(
+                    fontSize: 9.5,
+                    color: kc.inkSubtle,
+                    weight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              headline,
+              maxLines: 1,
+              style: KhataType.amount(
+                fontSize: 19,
+                weight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: headlineColor ?? kc.ink,
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            subline,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KhataType.ui(
+              fontSize: 11,
+              weight: FontWeight.w500,
+              color: kc.inkMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) return content;
+    return LiquidTap(
+      borderRadius: BorderRadius.circular(22),
+      pressScale: 0.97,
+      onTap: onTap,
+      child: content,
     );
   }
 
@@ -607,22 +926,23 @@ class HomeScreen extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+            style: KhataType.mono(
+              fontSize: 9.5,
+              weight: FontWeight.w600,
+              letterSpacing: 0.6,
               color: kc.inkSubtle,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
+            style: KhataType.amount(
               fontSize: 14,
-              fontWeight: FontWeight.w800,
+              weight: FontWeight.w800,
+              letterSpacing: -0.2,
               color: valueColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -665,9 +985,9 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   label,
-                  style: TextStyle(
+                  style: KhataType.ui(
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                    weight: FontWeight.w700,
                     color: selected ? kc.primaryFg : kc.ink,
                   ),
                 ),

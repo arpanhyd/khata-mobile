@@ -49,6 +49,17 @@ class KhataApp extends StatelessWidget {
           themeMode: store.themeMode,
           theme: buildKhataTheme(Brightness.light, store.themePalette),
           darkTheme: buildKhataTheme(Brightness.dark, store.themePalette),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            final currentScale = mq.textScaler.scale(1.0);
+            final targetScale = store.simpleMode
+                ? (currentScale < 1.15 ? 1.15 : currentScale).clamp(1.15, 1.35)
+                : currentScale;
+            return MediaQuery(
+              data: mq.copyWith(textScaler: TextScaler.linear(targetScale)),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: enableLaunchSplash
               ? KhataLaunchGate(store: store, child: shell)
               : shell,

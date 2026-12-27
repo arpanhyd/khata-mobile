@@ -138,17 +138,19 @@ class _NotificationsCardState extends State<NotificationsCard>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
                         Text(
                           'Important Notifications',
-                          style: TextStyle(
+                          style: KhataType.ui(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                            weight: FontWeight.w800,
                             color: kc.ink,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         GestureDetector(
                           onTap: _hasPermission ? null : _askPermission,
                           child: Container(
@@ -163,9 +165,10 @@ class _NotificationsCardState extends State<NotificationsCard>
                             ),
                             child: Text(
                               _hasPermission ? 'Allowed' : 'Tap to allow',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
+                              style: KhataType.mono(
+                                fontSize: 9.5,
+                                weight: FontWeight.w700,
+                                letterSpacing: 0.3,
                                 color: _hasPermission ? kc.wa : kc.inkMuted,
                               ),
                             ),
@@ -238,12 +241,16 @@ class _NotificationsCardState extends State<NotificationsCard>
                     color: kc.primary,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Send test notification',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: kc.primary,
+                  Flexible(
+                    child: Text(
+                      'Send test notification',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KhataType.ui(
+                        fontSize: 12.5,
+                        weight: FontWeight.w700,
+                        color: kc.primary,
+                      ),
                     ),
                   ),
                 ],

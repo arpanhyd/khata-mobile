@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Available Material 3 Expressive color palettes for Khata.
+/// Available Material 3 Expressive + Editorial color palettes for Khata.
 enum KhataThemePalette {
   emerald('Emerald', Color(0xFF0B7A6E), Color(0xFF4ADBC5)),
+  obsidian('Obsidian', Color(0xFF1A1916), Color(0xFFD9C3A3)),
   saffron('Saffron', Color(0xFFC85A17), Color(0xFFF7A35C)),
   cobalt('Cobalt', Color(0xFF2B59C3), Color(0xFF7CA5FF)),
   rosewood('Rosewood', Color(0xFFB3395B), Color(0xFFF482A0)),
@@ -19,6 +20,84 @@ enum KhataThemePalette {
       orElse: () => KhataThemePalette.emerald,
     );
   }
+}
+
+/// Offline 3-role typography system bundled as local TTF assets:
+/// - [display]: Instrument Serif for editorial headlines & brand wordmark.
+/// - [ui] / [amount]: Plus Jakarta Sans for body UI & tabular ₹ numerals.
+/// - [mono]: Geist Mono for crisp uppercase labels, dates, times, and badges.
+abstract final class KhataType {
+  static const String displayFamily = 'InstrumentSerif';
+  static const String uiFamily = 'PlusJakartaSans';
+  static const String monoFamily = 'GeistMono';
+
+  static TextStyle display({
+    required double fontSize,
+    required Color color,
+    bool italic = false,
+    double letterSpacing = -0.3,
+    double height = 1.08,
+  }) =>
+      TextStyle(
+        fontFamily: displayFamily,
+        fontFamilyFallback: const [uiFamily],
+        fontSize: fontSize,
+        fontWeight: FontWeight.w400,
+        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+        letterSpacing: letterSpacing,
+        height: height,
+        color: color,
+      );
+
+  static TextStyle ui({
+    required double fontSize,
+    required Color color,
+    FontWeight weight = FontWeight.w600,
+    double letterSpacing = 0.0,
+    double? height,
+  }) =>
+      TextStyle(
+        fontFamily: uiFamily,
+        fontSize: fontSize,
+        fontWeight: weight,
+        letterSpacing: letterSpacing,
+        height: height,
+        color: color,
+      );
+
+  static TextStyle amount({
+    required double fontSize,
+    required Color color,
+    FontWeight weight = FontWeight.w800,
+    double letterSpacing = -0.8,
+    double height = 1.08,
+  }) =>
+      TextStyle(
+        fontFamily: uiFamily,
+        fontSize: fontSize,
+        fontWeight: weight,
+        letterSpacing: letterSpacing,
+        height: height,
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
+  static TextStyle mono({
+    required double fontSize,
+    required Color color,
+    FontWeight weight = FontWeight.w600,
+    double letterSpacing = 0.6,
+    double? height,
+  }) =>
+      TextStyle(
+        fontFamily: monoFamily,
+        fontSize: fontSize,
+        fontWeight: weight,
+        letterSpacing: letterSpacing,
+        height: height,
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
 }
 
 /// Material 3 Expressive + Frosted Glass color tokens for Khata.
@@ -156,6 +235,68 @@ class KhataColors extends ThemeExtension<KhataColors> {
     switch (palette) {
       case KhataThemePalette.emerald:
         return isDark ? dark : light;
+      case KhataThemePalette.obsidian:
+        return isDark
+            ? dark.copyWith(
+                canvas: const Color(0xFF090A0D),
+                ink: const Color(0xFFF5F2EC),
+                inkMuted: const Color(0xFFA8A39A),
+                inkSubtle: const Color(0xFF7B766E),
+                primary: const Color(0xFFD9C3A3), // Brushed champagne
+                primarySoft: const Color(0x22D9C3A3),
+                primaryFg: const Color(0xFF14110C),
+                warm: const Color(0xFFE6A96E),
+                warmSoft: const Color(0x24E6A96E),
+                danger: const Color(0xFFEB736B),
+                dangerSoft: const Color(0x24EB736B),
+                wa: const Color(0xFF66C996),
+                waSoft: const Color(0x2266C996),
+                surface: const Color(0xFF12141A),
+                surfaceTonal: const Color(0xFF1B1E26),
+                surfaceBorder: const Color(0x18F5F2EC),
+                divider: const Color(0x14F5F2EC),
+                glassBg: const Color(0xB814161D),
+                glassBgStrong: const Color(0xE014161D),
+                glassBorder: const Color(0x24F5F2EC),
+                glassShadow: const Color(0x99000000),
+                ringTrack: const Color(0x26D9C3A3),
+                keyBg: const Color(0x14F5F2EC),
+                scrim: Color(0xA8000000),
+                orb1: const Color(0x26D9C3A3),
+                orb2: const Color(0x1E6C7A96),
+                orb3: const Color(0x1A8C7B65),
+                orb4: const Color(0x183E4657),
+              )
+            : light.copyWith(
+                canvas: const Color(0xFFF7F5F0), // Warm Ivory
+                ink: const Color(0xFF141311),
+                inkMuted: const Color(0xFF5A564E),
+                inkSubtle: const Color(0xFF7C776E),
+                primary: const Color(0xFF1A1916), // Deep Obsidian ink accent
+                primarySoft: const Color(0x141A1916),
+                primaryFg: const Color(0xFFFAF8F4),
+                warm: const Color(0xFFB5692A),
+                warmSoft: const Color(0x1AB5692A),
+                danger: const Color(0xFFB93832),
+                dangerSoft: const Color(0x18B93832),
+                wa: const Color(0xFF1F7A4C),
+                waSoft: const Color(0x181F7A4C),
+                surface: const Color(0xFFFFFFFF),
+                surfaceTonal: const Color(0xFFECE8DF),
+                surfaceBorder: const Color(0x14141311),
+                divider: const Color(0x12141311),
+                glassBg: const Color(0xB8FFFFFF),
+                glassBgStrong: const Color(0xDBFFFFFF),
+                glassBorder: const Color(0xE8FFFFFF),
+                glassShadow: const Color(0x1F141311),
+                ringTrack: const Color(0x1F1A1916),
+                keyBg: const Color(0xD4FFFFFF),
+                scrim: const Color(0x52141311),
+                orb1: const Color(0x26D9C3A3),
+                orb2: const Color(0x1FA7B4C4),
+                orb3: const Color(0x1FC8B9A6),
+                orb4: const Color(0x14D4A373),
+              );
       case KhataThemePalette.saffron:
         return isDark
             ? dark.copyWith(
@@ -421,11 +562,13 @@ ThemeData buildKhataTheme(
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
+    fontFamily: KhataType.uiFamily,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: kc.canvas,
     extensions: [kc],
     splashFactory: InkSparkle.splashFactory,
     textTheme: ThemeData(brightness: brightness).textTheme.apply(
+          fontFamily: KhataType.uiFamily,
           bodyColor: kc.ink,
           displayColor: kc.ink,
         ),
