@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="khata_splash_bg">#F4FBF7</color>
+    <color name="khata_splash_bg">#090A0D</color>
+    <color name="khata_icon_bg">#090A0D</color>
 </resources>

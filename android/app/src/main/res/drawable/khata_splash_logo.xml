@@ -4,26 +4,32 @@
     android:height="96dp"
     android:viewportWidth="96"
     android:viewportHeight="96">
-    <!-- Emerald Squircle -->
+    <!-- Matte Obsidian Squircle -->
     <path
-        android:fillColor="#0E8A64"
-        android:pathData="M27,0 L69,0 C84,0 96,12 96,27 L96,69 C96,84 84,96 69,96 L27,96 C12,96 0,84 0,69 L0,27 C0,12 12,0 27,0 Z" />
-    <!-- Subtle Ledger Ribbon -->
+        android:fillColor="#111318"
+        android:strokeColor="#D9C3A3"
+        android:strokeWidth="2.4"
+        android:pathData="M27,2 L69,2 C82.8,2 94,13.2 94,27 L94,69 C94,82.8 82.8,94 69,94 L27,94 C13.2,94 2,82.8 2,69 L2,27 C2,13.2 13.2,2 27,2 Z" />
+    <!-- Interlocking Geometric Rupee (₹) — hollow-ribbon brushed champagne -->
+    <!-- Top bar -->
     <path
-        android:fillColor="#38FFFFFF"
-        android:pathData="M66,0 L81,0 L81,28 L73.5,21 L66,28 Z" />
-    <!-- Top & Middle Rupee Bars -->
+        android:fillColor="#00000000"
+        android:strokeColor="#D9C3A3"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="miter"
+        android:pathData="M31,26 L68,26 L64,33 L27,33 Z" />
+    <!-- Middle bar (split behind curve for woven look) -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="8.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M30,29 L66,29 M30,42.5 L66,42.5" />
-    <!-- Rupee Bowl & Foot -->
+        android:fillColor="#00000000"
+        android:strokeColor="#D9C3A3"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="miter"
+        android:pathData="M29,39 L47,39 M56,39 L67,39 L63,46 L55,46 M46,46 L25,46 Z" />
+    <!-- Outer bowl + diagonal leg -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="8.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M40.5,29 L47,29 C62,29 62,56.5 41.5,56.5 L30,56.5 L58.5,74" />
+        android:fillColor="#00000000"
+        android:strokeColor="#D9C3A3"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="miter"
+        android:pathData="M43,33 C51,33 55,41 49,49 C45,54 39,55 30,55 L56,74 L65,74 L41,56 C52,55 60,46 57,33" />
 </vector>

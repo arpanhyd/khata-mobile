@@ -695,9 +695,9 @@ void main() {
         ),
       );
 
-      // Splash logo & tagline are visible immediately on launch
+      // Splash logo & editorial caption are visible immediately on launch
       expect(find.byType(KhataLogo), findsOneWidget);
-      expect(find.text('Your calm rupee & split ledger'), findsOneWidget);
+      expect(find.text('PRIVATE LEDGER · 100% ON-DEVICE'), findsOneWidget);
       expect(find.text('No expenses here yet'), findsNothing);
 
       // Finish loading store and advance past splash hold + morph transition
@@ -709,7 +709,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       // AppShell is now visible with clean empty ledger & header logo
-      expect(find.text('Your calm rupee & split ledger'), findsNothing);
+      expect(find.text('PRIVATE LEDGER · 100% ON-DEVICE'), findsNothing);
       expect(find.text('No expenses here yet'), findsOneWidget);
       expect(find.byType(KhataLogo), findsOneWidget);
     });
