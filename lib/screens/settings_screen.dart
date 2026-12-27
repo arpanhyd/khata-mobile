@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Copyright (c) 2026 khata.ai. All rights reserved.
 // Proprietary and confidential. Unauthorized copying, modification,
 // distribution, or reuse of this file, via any medium, is strictly prohibited.
 
@@ -395,7 +395,7 @@ class SettingsScreen extends StatelessWidget {
                 Divider(height: 1, color: kc.divider),
                 const SizedBox(height: 10),
                 Text(
-                  '© 2026 Khata.ai. All rights reserved.',
+                  '© 2026 khata.ai. All rights reserved.',
                   style: KhataType.mono(
                     fontSize: 10.5,
                     weight: FontWeight.w600,

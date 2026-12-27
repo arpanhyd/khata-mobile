@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Khata.ai. All rights reserved.
+// Copyright (c) 2026 khata.ai. All rights reserved.
 // Proprietary and confidential. Unauthorized copying, modification,
 // distribution, or reuse of this file, via any medium, is strictly prohibited.
 
@@ -1270,14 +1270,14 @@ void main() {
 
       // Verify copyright footer is visible in Settings about card
       await tester.scrollUntilVisible(
-        find.text('© 2026 Khata.ai. All rights reserved.'),
+        find.text('© 2026 khata.ai. All rights reserved.'),
         250,
         scrollable: find.descendant(
           of: find.byType(SettingsScreen),
           matching: find.byType(Scrollable),
         ).first,
       );
-      expect(find.text('© 2026 Khata.ai. All rights reserved.'), findsOneWidget);
+      expect(find.text('© 2026 khata.ai. All rights reserved.'), findsOneWidget);
 
       // Scroll all the way back to top and toggle Parent Simple Mode on
       final settingsScroll = find

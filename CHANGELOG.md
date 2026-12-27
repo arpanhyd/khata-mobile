@@ -6,7 +6,7 @@ The project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **Added copyright**: Added proprietary `LICENSE` (All Rights Reserved — Khata.ai), copyright headers across all Dart & Kotlin source files, copyright footer in Settings, and updated repository notices.
+- **Added copyright**: Added proprietary `LICENSE` (All Rights Reserved — khata.ai), copyright headers across all Dart & Kotlin source files, copyright footer in Settings, and updated repository notices.
 
 ## [1.4.0] — 2026-12-27
 
