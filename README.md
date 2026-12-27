@@ -46,7 +46,7 @@
 
 ## Download & Install (Android)
 
-1. Grab the latest signed APK from [**GitHub Releases (`Latest`)**](https://github.com/arpanhyd/khata-mobile/releases/latest) (`Khata-v1.4.0.apk`, ~19.6 MB).
+1. Grab the latest signed APK from [**GitHub Releases (`Latest`)**](https://github.com/arpanhyd/khata-mobile/releases/latest) (`Khata-v1.4.1.apk`, ~19.6 MB).
 2. Tap the downloaded APK and allow **Install unknown apps** if prompted.
 3. Open **Khata** — starts with a clean empty ledger (zero sample data).
 

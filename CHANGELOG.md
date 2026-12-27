@@ -3,7 +3,7 @@
 All notable changes to **Khata Mobile** are documented here.
 The project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.4.1] — 2026-12-27
 
 ### Added
 - **Added copyright**: Added proprietary `LICENSE` (All Rights Reserved — khata.ai), copyright headers across all Dart & Kotlin source files, copyright footer in Settings, and updated repository notices.
