@@ -187,6 +187,23 @@ See [**CONTRIBUTING.md**](CONTRIBUTING.md) for commit conventions and PR checks,
 - Every release ships with `SHA256SUMS.txt` alongside the signed APK.
 - Read the full policy in [**SECURITY.md**](SECURITY.md).
 
+---
+
+## Contributors
+
+- **[@arpanhyd](https://github.com/arpanhyd)** — Creator & maintainer
+- **Antigravity** *(Google DeepMind)* — AI pair-programmer (architecture, Flutter/Kotlin implementation, UI/UX design, testing & CI/CD)
+
+> *Note: Antigravity is an AI coding assistant without a GitHub account, so it is credited here rather than listed in GitHub's account-based collaborators panel.*
+
+---
+
+## © License & Copyright
+
+Copyright (c) 2026 **khata.ai**. All rights reserved.
+
+This project and its source code, design assets, and emblem are proprietary and confidential. See [**LICENSE**](LICENSE) for details.
+
 <div align="center">
-  <sub>Built for Indian households · Exact integer paise · <code>Asia/Kolkata</code> (IST)</sub>
+  <sub>© 2026 khata.ai · Built for Indian households · Exact integer paise · <code>Asia/Kolkata</code> (IST)</sub>
 </div>
